@@ -82,16 +82,36 @@ def locate(quote: str, segs: list):
     return max(i for i, p in enumerate(starts) if p <= at)
 
 
-def fetch(url: str):
-    with yt_dlp.YoutubeDL({"quiet": True, "skip_download": True}) as ydl:
-        info = ydl.extract_info(url, download=False)
+def fetch(url: str, browser: str = None):
+    opts = {"quiet": True, "skip_download": True}
+    if browser:  # yt-dlp's documented fix for "Sign in to confirm you're not a bot"
+        opts["cookiesfrombrowser"] = (browser,)
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        try:
+            info = ydl.extract_info(url, download=False)
+        except yt_dlp.utils.DownloadError as e:
+            sys.exit(f"Could not read the video: {e}\nIf YouTube asks to confirm you're not a bot, add --cookies-from-browser chrome (or firefox, edge, safari).")
         tracks = (info.get("subtitles") or {}).get("en") or (info.get("automatic_captions") or {}).get("en") or []
         j3 = next((t for t in tracks if t.get("ext") == "json3"), None)
-        if not j3:
-            sys.exit("No English captions on this video, so it cannot be transcribed without audio download.")
-        raw = json.loads(ydl.urlopen(j3["url"]).read())
-    captions = "uploaded" if (info.get("subtitles") or {}).get("en") else "automatic"
-    return info, parse_json3(raw), captions
+        try:
+            raw = json.loads(ydl.urlopen(j3["url"]).read()) if j3 else None
+        except Exception as e:
+            print(f"yt-dlp caption download failed ({e}); trying youtube-transcript-api")
+            raw = None
+    if raw:
+        return info, parse_json3(raw), "uploaded" if (info.get("subtitles") or {}).get("en") else "automatic"
+    return info, *fallback_captions(info["id"])
+
+
+def fallback_captions(video_id: str):
+    """Second caption source: github.com/jdepoix/youtube-transcript-api."""
+    from youtube_transcript_api import YouTubeTranscriptApi
+    try:
+        t = YouTubeTranscriptApi().fetch(video_id, languages=["en", "en-US", "en-GB"])
+    except Exception as e:
+        sys.exit(f"No English captions available ({type(e).__name__}). Audio transcription is not set up, so nothing was written.")
+    segs = [{"t": s.start, "text": s.text.replace("\n", " ").strip()} for s in t.snippets if s.text.strip()]
+    return segs, "automatic" if t.is_generated else "uploaded"
 
 
 def ask_claude(speaker: str, title: str, chunks: list) -> list:
@@ -189,8 +209,9 @@ if __name__ == "__main__":
     ap.add_argument("--speaker", required=True)
     ap.add_argument("--tier", choices=["official", "news", "other"], default="other",
                     help="official = the speaker's own channel or institution")
+    ap.add_argument("--cookies-from-browser", metavar="BROWSER", help="chrome, firefox, edge, safari...")
     a = ap.parse_args()
-    info, segs, captions = fetch(a.url)
+    info, segs, captions = fetch(a.url, a.cookies_from_browser)
     moments = ask_claude(a.speaker, info.get("title", ""), chunk(segs))
     merge(video_record(info, captions, a.speaker, a.tier), build(info, segs, a.speaker, moments))
     print(f"wrote {OUT}")

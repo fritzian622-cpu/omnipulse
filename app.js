@@ -1,7 +1,9 @@
 const view = document.getElementById("view");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const clock = (s) => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 6 });
+const usd6 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 6 });
+const usd2 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const usd = { format: (v) => (Math.abs(v) >= 1 ? usd2 : usd6).format(v) }; // sub-$1 coins need the extra digits
 const big = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2, style: "currency", currency: "USD" });
 
 /* ---------- routing ---------- */
@@ -16,13 +18,16 @@ addEventListener("hashchange", route);
 
 /* ---------- markets: live from CoinGecko's public API ---------- */
 let lastOk = 0;
+const pct = (v) => { const ch = v == null ? null : +v.toFixed(2); return `<td class="num ${ch > 0 ? "up" : ch < 0 ? "down" : ""}">${ch == null ? "—" : (ch > 0 ? "+" : "") + ch.toFixed(2) + "%"}</td>`; };
 function markets() {
   view.innerHTML = `<div class="section-head"><h1>Markets</h1><span class="muted" id="updated"></span></div>
     <div id="mk-state"></div>
+    <section class="card"><h2>Stocks &amp; indices</h2><div id="st-table"><p class="muted">Loading quotes…</p></div></section><br>
     <section class="card"><h2>Cryptocurrencies</h2><div id="mk-table"><p class="muted">Loading live prices…</p></div></section>
-    <p class="muted">Prices: CoinGecko public API, refreshed every 60 s.</p>`;
-  loadMarkets();
-  timer = setInterval(loadMarkets, 60000);
+    <p class="muted">Stocks: Yahoo Finance via yfinance, may be delayed. Crypto: CoinGecko public API. Refreshed every 60 s.</p>`;
+  const load = () => { loadMarkets(); loadStocks(); };
+  load();
+  timer = setInterval(load, 60000);
 }
 async function loadMarkets() {
   const state = document.getElementById("mk-state");
@@ -34,10 +39,9 @@ async function loadMarkets() {
     state.innerHTML = "";
     document.getElementById("updated").textContent = "Updated " + new Date().toLocaleTimeString();
     document.getElementById("mk-table").innerHTML = `<table><thead><tr><th>Name</th><th>Price</th><th>24h</th><th class="hide-sm">Market cap</th><th class="hide-sm">Volume 24h</th></tr></thead><tbody>${rows.map((c) => {
-      const ch = c.price_change_percentage_24h == null ? null : +c.price_change_percentage_24h.toFixed(2);
       return `<tr><td><img src="${esc(c.image)}" alt="">${esc(c.name)}<span class="sym">${esc(c.symbol)}</span></td>
         <td class="num">${usd.format(c.current_price)}</td>
-        <td class="num ${ch > 0 ? "up" : ch < 0 ? "down" : ""}">${ch == null ? "—" : (ch > 0 ? "+" : "") + ch.toFixed(2) + "%"}</td>
+        ${pct(c.price_change_percentage_24h)}
         <td class="num hide-sm">${big.format(c.market_cap)}</td><td class="num hide-sm">${big.format(c.total_volume)}</td></tr>`;
     }).join("")}</tbody></table>`;
   } catch (e) {
@@ -46,6 +50,22 @@ async function loadMarkets() {
       ? `<div class="state warn">Showing prices from ${new Date(lastOk).toLocaleTimeString()}: the latest refresh failed (${esc(e.message)}). Retrying in 60 s.</div>`
       : `<div class="state error">Live prices are unavailable right now (${esc(e.message)}). Retrying in 60 s.</div>`;
     if (!lastOk) document.getElementById("mk-table").innerHTML = "";
+  }
+}
+
+async function loadStocks() {
+  const box = document.getElementById("st-table");
+  try {
+    const r = await fetch("api/stocks");
+    const d = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+    if (!document.getElementById("st-table")) return;
+    const old = Date.now() / 1000 - d.as_of > 180;
+    box.innerHTML = `${old ? `<div class="state warn">Stock quotes from ${new Date(d.as_of * 1000).toLocaleTimeString()}: the latest refresh failed.</div>` : ""}
+      <table><thead><tr><th>Name</th><th>Price</th><th>Change</th></tr></thead><tbody>${d.quotes.map((q) =>
+        `<tr><td>${esc(q.name)}<span class="sym">${esc(q.symbol)}</span></td><td class="num">${q.price == null ? "—" : q.symbol.startsWith("^") ? q.price.toLocaleString("en-US", { maximumFractionDigits: 2 }) : usd.format(q.price)}</td>${pct(q.change_pct)}</tr>`).join("")}</tbody></table>`;
+  } catch (e) {
+    if (box) box.innerHTML = `<div class="state error">Stock quotes are unavailable (${esc(e.message)}). They need the app to run through <code>python3 server.py</code>.</div>`;
   }
 }
 
