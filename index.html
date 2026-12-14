@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmniPulse AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Roboto:wght@400;500;700&family=Open+Sans:wght@400;600;700&family=IBM+Plex+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script>/* apply saved display settings before first paint */
+try { Object.entries(JSON.parse(localStorage.getItem("omnipulse.display")) || {}).forEach(([k, v]) => document.documentElement.style.setProperty(k, v)); } catch {}
+</script>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a class="brand" href="#markets">OmniPulse AI</a>
+    <nav aria-label="Main">
+      <a href="#markets">Markets</a>
+      <a href="#speeches">VIP Speeches</a>
+      <a href="#settings">Settings</a>
+    </nav>
+  </div>
+</header>
+<main id="view" tabindex="-1"></main>
+<script src="app.js"></script>
+</body>
+</html>
