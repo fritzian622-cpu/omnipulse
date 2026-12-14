@@ -68,8 +68,8 @@ async function loadStocks() {
     const d = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
     if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
     if (!document.getElementById("st-table")) return;
-    const old = Date.now() / 1000 - d.as_of > 180;
-    box.innerHTML = `${old ? `<div class="state warn">Stock quotes from ${new Date(d.as_of * 1000).toLocaleTimeString()}: the latest refresh failed.</div>` : ""}
+    const old = Date.now() / 1000 - d.as_of > 1800; // the hosted copy refreshes every 15 min, server.py every minute
+    box.innerHTML = `${old ? `<div class="state warn">Stock quotes are out of date: last updated ${new Date(d.as_of * 1000).toLocaleString()}.</div>` : `<p class="muted">Updated ${new Date(d.as_of * 1000).toLocaleTimeString()}</p>`}
       <table><thead><tr><th>Name</th><th>Price</th><th>Change</th></tr></thead><tbody>${d.quotes.map((q) =>
         `<tr><td>${esc(q.name)}<span class="sym">${esc(q.symbol)}</span></td><td class="num">${q.price == null ? "—" : q.symbol.startsWith("^") ? q.price.toLocaleString("en-US", { maximumFractionDigits: 2 }) : usd.format(q.price)}</td>${pct(q.change_pct)}</tr>`).join("")}</tbody></table>`;
   } catch (e) {
