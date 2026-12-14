@@ -12,7 +12,7 @@ function route() {
   clearInterval(timer);
   const page = (location.hash.slice(1) || "markets");
   document.querySelectorAll("nav a").forEach((a) => a.hash === "#" + page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  ({ markets, speeches, settings }[page] || markets)();
+  ({ markets, speeches, display: settings }[page] || markets)();
 }
 addEventListener("hashchange", route);
 
@@ -32,14 +32,22 @@ function markets() {
 async function loadMarkets() {
   const state = document.getElementById("mk-state");
   try {
-    const r = await fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=20&price_change_percentage=24h");
-    if (!r.ok) throw new Error(r.status === 429 ? "rate limited by CoinGecko" : `HTTP ${r.status}`);
-    const rows = await r.json();
-    lastOk = Date.now();
-    state.innerHTML = "";
-    document.getElementById("updated").textContent = "Updated " + new Date().toLocaleTimeString();
+    let rows, snap;
+    try {
+      const r = await fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=20&price_change_percentage=24h");
+      if (!r.ok) throw new Error(r.status === 429 ? "rate limited by CoinGecko" : `HTTP ${r.status}`);
+      rows = await r.json();
+      lastOk = Date.now();
+    } catch (e) {
+      if (lastOk) throw e;
+      // hosts that block outside requests (e.g. a claude.ai artifact) ship a dated snapshot of real prices
+      snap = await fetch("data/crypto.json").then((r) => r.ok ? r.json() : Promise.reject(e));
+      rows = snap.rows;
+    }
+    state.innerHTML = snap ? `<div class="state warn">Live prices can't load here. Showing a snapshot from ${new Date(snap.as_of * 1000).toLocaleString()}; run the full app for live prices.</div>` : "";
+    document.getElementById("updated").textContent = snap ? "" : "Updated " + new Date().toLocaleTimeString();
     document.getElementById("mk-table").innerHTML = `<table><thead><tr><th>Name</th><th>Price</th><th>24h</th><th class="hide-sm">Market cap</th><th class="hide-sm">Volume 24h</th></tr></thead><tbody>${rows.map((c) => {
-      return `<tr><td><img src="${esc(c.image)}" alt="">${esc(c.name)}<span class="sym">${esc(c.symbol)}</span></td>
+      return `<tr><td>${c.image ? `<img src="${esc(c.image)}" alt="">` : ""}${esc(c.name)}<span class="sym">${esc(c.symbol)}</span></td>
         <td class="num">${usd.format(c.current_price)}</td>
         ${pct(c.price_change_percentage_24h)}
         <td class="num hide-sm">${big.format(c.market_cap)}</td><td class="num hide-sm">${big.format(c.total_volume)}</td></tr>`;
@@ -56,7 +64,7 @@ async function loadMarkets() {
 async function loadStocks() {
   const box = document.getElementById("st-table");
   try {
-    const r = await fetch("api/stocks");
+    const r = await fetch("api/stocks").then((r) => r.ok ? r : fetch("data/stocks.json")); // same dated-snapshot fallback
     const d = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
     if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
     if (!document.getElementById("st-table")) return;
