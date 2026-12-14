@@ -35,6 +35,8 @@ def quotes() -> list:
 
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
+        if any(part.startswith(".") for part in self.path.split("?")[0].split("/")):
+            return self.send_error(404)  # never serve .git or other dotfiles
         if self.path.split("?")[0] != "/api/stocks":
             return super().do_GET()
         try:

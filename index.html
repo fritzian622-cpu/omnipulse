@@ -2,29 +2,38 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>OmniPulse AI</title>
-<meta name="claude:search" content="A financial markets dashboard with stock, index and cryptocurrency prices in clean tables, a feed of key moments from public speeches, and display settings for font and text size. White and purple, like a finance portal.">
+<meta name="claude:search" content="A dark market and meme-coin radar: live Solana token prices, a 1 to 100 token check, a paper-trading lab, stock and crypto tables, speech highlights and an AI assistant. Graphite with teal accents, with a light theme.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Roboto:wght@400;500;700&family=Open+Sans:wght@400;600;700&family=IBM+Plex+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Roboto:wght@400;500;700&family=Open+Sans:wght@400;600;700&family=IBM+Plex+Sans:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
-<script>/* apply saved display settings before first paint */
-try { Object.entries(JSON.parse(localStorage.getItem("omnipulse.display")) || {}).forEach(([k, v]) => document.documentElement.style.setProperty(k, v)); } catch {}
+<script>/* apply saved theme and display settings before first paint */
+try {
+  Object.entries(JSON.parse(localStorage.getItem("omnipulse.display")) || {}).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
+  if (localStorage.getItem("op.theme") === "light") document.documentElement.dataset.theme = "light";
+} catch {}
 </script>
 </head>
 <body>
-<header>
-  <div class="bar">
-    <a class="brand" href="#markets">OmniPulse AI</a>
-    <nav aria-label="Main">
-      <a href="#markets">Markets</a>
-      <a href="#speeches">VIP Speeches</a>
-      <a href="#display">Settings</a>
-    </nav>
-  </div>
-</header>
-<main id="view" tabindex="-1"></main>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">OP</div>
+      <div class="grow"><h1>OmniPulse Market &amp; Meme Radar</h1><div class="muted">Live prices · Pump.fun tokens · VIP speeches · Paper trading</div></div>
+      <button id="theme" aria-label="Switch light or dark theme">☀️</button>
+    </div>
+    <div class="status" id="status"></div>
+  </header>
+  <main id="view" tabindex="-1"></main>
+</div>
+<nav class="bottom" aria-label="Main">
+  <a href="#radar"><span aria-hidden="true">📡</span>Radar</a>
+  <a href="#paper"><span aria-hidden="true">💼</span>Paper Lab<b class="badge" id="npos" hidden></b></a>
+  <a href="#display"><span aria-hidden="true">⚙️</span>Settings</a>
+</nav>
+<script src="score.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

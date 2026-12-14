@@ -9,7 +9,14 @@ pip install -r requirements.txt
 python3 server.py                  # then open http://localhost:8000
 ```
 
-## Pages
+## Layout (v2, dark radar)
+Dark graphite with teal accents (☀️ switches to light). Bottom nav: **Radar**, **Paper Lab**, **Settings**. Radar tabs: All Radar, Pump.fun Live, VIP Speeches, Stocks & Crypto, AI Assistant.
+- **Live data**: DexScreener (token prices, newest pump.fun tokens, search), PublicNode Solana RPC (mint/freeze authority), CoinGecko (SOL and top-20 crypto), yfinance via `server.py` (stocks). Refreshes every 10 s.
+- **1–100 check** (`score.js`, tested in `score.test.js`): mint authority 20, freeze authority 15, liquidity 25, 24h volume 15, pair age 15, buy/sell balance 10. Shows its breakdown; `*` means authorities aren't checked yet. Top-10 holders needs a paid Solana node, so it shows "—".
+- **Paper Lab**: practice trades at live prices from $10,000; no real money, fees or slippage. Saved on the device.
+- **AI Assistant**: Claude (claude-opus-5-5) with your own Anthropic API key, kept in the browser and sent only to Anthropic. It sees only the data on screen.
+
+## Pages (v1)
 - **Markets**: major US indices and large-cap stocks (Yahoo Finance via yfinance, through `server.py`; may be delayed) and the top 20 cryptocurrencies (CoinGecko public API), refreshed every 60 s. Edit `SYMBOLS` in `server.py` to change the stock list. Shows a stale-data warning if a refresh fails and an error if there was never any data.
 - **VIP Speeches**: highlight cards (speaker, thumbnail, headline, publish date, timestamp, length, AI importance score, topics/assets, AI summary) with Watch Highlight, Watch Original Video, Read Transcript and Expand Summary. Filters: Top 3/5/10/All, speaker, and topic (crypto, stocks, economy, policy, regulation).
 - **Settings**: font (Inter default, Roboto, Arial, Open Sans, IBM Plex Sans, system), text size (S/M/L/XL), heading size and number size. Saved in localStorage.
