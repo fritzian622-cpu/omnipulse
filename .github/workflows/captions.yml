@@ -1,0 +1,26 @@
+# Manual: fetch real YouTube captions from GitHub's runner (YouTube blocks some servers) and upload them as an artifact.
+name: Fetch captions
+on:
+  workflow_dispatch:
+    inputs:
+      url: { description: "Video URL (blank = just list a channel)", required: false }
+      channel: { description: "Channel videos URL to list", required: false, default: "https://www.youtube.com/@federalreserve/videos" }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q yt-dlp youtube-transcript-api anthropic pydantic
+      - run: mkdir out && yt-dlp --flat-playlist -I 1:20 --print "%(id)s | %(title)s" "${{ inputs.channel }}" > out/list.txt || true
+      - if: inputs.url != ''
+        run: |
+          cd pipeline && python -c "
+          import json, sys, build_highlights as b
+          info, segs, cap = b.fetch(sys.argv[1])
+          keep = {k: info.get(k) for k in ['id','title','channel','uploader','webpage_url','thumbnail','duration','timestamp','release_timestamp','upload_date','playable_in_embed']}
+          json.dump({'info': keep, 'segs': segs, 'captions': cap}, open('../out/captions.json', 'w'))
+          print(keep['title'], len(segs), 'segments')" "${{ inputs.url }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: captions, path: out/ }
