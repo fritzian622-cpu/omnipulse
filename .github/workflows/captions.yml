@@ -18,7 +18,9 @@ jobs:
         run: |
           cd pipeline && python -c "
           import json, sys, build_highlights as b
-          info, segs, cap = b.fetch(sys.argv[1])
+          try: info, segs, cap = b.fetch(sys.argv[1])
+          except SystemExit as e:  # video page bot-blocked: try the transcript API alone
+              print(e); vid = sys.argv[1].split('v=')[-1]; info = {'id': vid, 'webpage_url': sys.argv[1]}; segs, cap = b.fallback_captions(vid)
           keep = {k: info.get(k) for k in ['id','title','channel','uploader','webpage_url','thumbnail','duration','timestamp','release_timestamp','upload_date','playable_in_embed']}
           json.dump({'info': keep, 'segs': segs, 'captions': cap}, open('../out/captions.json', 'w'))
           print(keep['title'], len(segs), 'segments')" "${{ inputs.url }}"
