@@ -134,7 +134,7 @@ const cool = {}; // shortcut: in-memory, so a reload clears the 30 min no-rebuy 
 const openDet = new Set(); // <details> the viewer opened, kept open across the 10 s re-render
 function runAuto() {
   for (const [m, p] of Object.entries(paper.pos)) {
-    const why = p.auto && exitReason(p.auto.entry, priceOf(m), p.auto.tp, p.auto.sl);
+    const why = exitReason(p.auto?.entry ?? p.cost / p.qty, priceOf(m), auto.tp, auto.sl); // manual buys get TP/SL too
     if (why) { paperSell(m, "🤖 " + why); cool[m] = Date.now(); }
   }
   const open = Object.values(paper.pos).filter((p) => p.auto).length;
@@ -277,6 +277,17 @@ function coinCard(m, tab) {
   </article>`;
 }
 
+function autoLine(m, held) {
+  if (!auto.on) return "";
+  if (held) { const e = held.auto?.entry ?? held.cost / held.qty;
+    return `<div class="est">🤖 Auto will sell at ${usd.format(e * (1 + auto.tp / 100))} (take profit +${auto.tp}%) or ${usd.format(e * (1 - auto.sl / 100))} (stop loss −${auto.sl}%)</div>`; }
+  const c = lastScan.find((x) => x.m === m);
+  const wait = Math.ceil((cool[m] + 30 * 60e3 - Date.now()) / 60e3);
+  if (wait > 0) return `<div class="est">🤖 Auto sold this token; it won't buy it again for ${wait} min</div>`;
+  if (!c) return `<div class="est">🤖 Auto: checking this token…</div>`;
+  const miss = c.checks.find((x) => !x.pass);
+  return `<div class="est">🤖 Auto: ${c.passed}/${c.checks.length} checks passed · ${miss ? `won't buy yet: ${esc(miss.label)} (${esc(miss.detail)})` : "buying"}</div>`;
+}
 function renderLoaded() {
   const m = selected, p = pairs[m], s = scoreOf(m), held = paper.pos[m];
   if (!p) { $("loaded").innerHTML = `<p class="muted">${tickErr ? "Live data unavailable." : "Loading token…"}</p>`; return; }
@@ -287,6 +298,7 @@ function renderLoaded() {
     <div class="row" style="justify-content:space-between;margin-top:10px">
       <div class="amounts" role="group" aria-label="Paper buy size">${[0.25, 0.5, 1, 2].map((a) => `<button data-amt="${a}" aria-pressed="${a === amount}">${a} SOL</button>`).join("")}</div>
       <div class="row">${held ? `<button data-sell="${esc(m)}">Sell all (paper)</button>` : ""}<button class="primary" data-buy="${esc(m)}">Paper buy ${amount} SOL${solUsd ? ` (~${usd2.format(amount * solUsd)})` : ""}</button></div></div>
+    ${autoLine(m, held)}
     <div class="est">Est. receive: <b>${est ? est.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—"} $${esc(p.baseToken.symbol)}</b> at ${usd.format(+p.priceUsd)} · Paper trade: no real money, fees or slippage${held ? ` · You hold ${held.qty.toLocaleString("en-US", { maximumFractionDigits: 0 })}` : ""}</div>`;
   document.querySelectorAll("[data-amt]").forEach((b) => (b.onclick = () => { amount = +b.dataset.amt; renderLive(); }));
 }
@@ -360,7 +372,7 @@ function renderPositions() {
   const rows = Object.entries(paper.pos);
   $("positions").innerHTML = rows.length ? `<table><thead><tr><th>Token</th><th>Value</th><th>PnL</th><th></th></tr></thead><tbody>${rows.map(([m, p]) => {
     const v = p.qty * (priceOf(m) ?? p.cost / p.qty), pl = (v - p.cost) / p.cost * 100;
-    return `<tr><td><span class="sym">$${esc(p.sym)}</span><div class="muted">cost ${usd2.format(p.cost)}</div>${p.auto ? `<div class="muted mono">🤖 TP ${usd.format(p.auto.entry * (1 + p.auto.tp / 100))} · SL ${usd.format(p.auto.entry * (1 - p.auto.sl / 100))}</div>` : ""}</td><td class="num">${usd2.format(v)}</td>${pct(pl)}<td><button data-sell="${esc(m)}">Sell</button></td></tr>`;
+    return `<tr><td><span class="sym">$${esc(p.sym)}</span><div class="muted">cost ${usd2.format(p.cost)}</div>${auto.on ? `<div class="muted mono">🤖 TP ${usd.format((p.auto?.entry ?? p.cost / p.qty) * (1 + auto.tp / 100))} · SL ${usd.format((p.auto?.entry ?? p.cost / p.qty) * (1 - auto.sl / 100))}</div>` : ""}</td><td class="num">${usd2.format(v)}</td>${pct(pl)}<td><button data-sell="${esc(m)}">Sell</button></td></tr>`;
   }).join("")}</tbody></table>` : `<p class="muted">No open positions. Use Paper buy on the Radar.</p>`;
   $("history").innerHTML = paper.log.length ? `<table><thead><tr><th>Trade</th><th>Price</th><th>Amount</th><th class="hide-sm">PnL</th></tr></thead><tbody>${paper.log.slice(0, 50).map((l) =>
     `<tr><td><b class="${l.side === "BUY" ? "up" : "down"}">${l.side}</b> <span class="sym">$${esc(l.sym)}</span><div class="muted">${new Date(l.t).toLocaleString()}</div>${l.reason ? `<div class="muted">${esc(l.reason)}</div>` : ""}${l.evidence ? `<details ${keepOpen("log" + l.t)}><summary>Evidence</summary><ul class="check">${l.evidence.map((e) => `<li>✅ ${esc(e)}</li>`).join("")}</ul></details>` : ""}</td><td class="num">${usd.format(l.price)}</td><td class="num">${usd2.format(l.usd)}</td><td class="num hide-sm ${cls(l.pnl)}">${l.pnl == null ? "" : usd2.format(l.pnl)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">No trades yet.</p>`;
