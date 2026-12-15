@@ -1,1 +1,652 @@
-{"videos": [], "highlights": []}
+{
+ "videos": [
+  {
+   "id": "_R5bWNkOOVY",
+   "title": "FOMC Press Conference, December 9, 2026",
+   "speaker": "Fed Chair Warsh",
+   "channel": "Federal Reserve",
+   "url": "https://www.youtube.com/watch?v=_R5bWNkOOVY",
+   "thumbnail": "https://i.ytimg.com/vi/_R5bWNkOOVY/hqdefault.jpg",
+   "duration": null,
+   "published": null,
+   "upload_date": "20261209",
+   "embeddable": true,
+   "captions": "official",
+   "transcript_url": "https://www.federalreserve.gov/mediacenter/files/FOMCpresconf20261209.pdf",
+   "source_tier": "official"
+  }
+ ],
+ "highlights": [
+  {
+   "id": "_R5bWNkOOVY-q0",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Fed raises rates a quarter point to 4\u20134.25%, unanimous vote",
+   "quote": "This morning, by unanimous vote, the FOMC decided to raise the federal funds rate by \u00bc percentage point to 4 to 4\u00bc percent, in support of the Federal Reserve\u2019s dual mandate.",
+   "summary": "The Fed announced a 0.25 percentage point rate increase, its second hike under Chair Warsh.",
+   "why_it_matters": "A rate hike raises borrowing costs across the economy and usually supports the dollar while weighing on rate-sensitive stocks, bonds and speculative assets such as crypto. A unanimous vote suggests little internal dissent about tightening.",
+   "score": 97,
+   "topics": [
+    "economy",
+    "policy"
+   ],
+   "assets": [
+    "Fed funds rate",
+    "USD",
+    "Treasuries"
+   ],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "Welcome, everyone.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Seems a little busier than usual.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "This morning, by unanimous vote, the FOMC decided to raise the federal funds rate by \u00bc percentage point to 4 to 4\u00bc percent, in support of the Federal Reserve\u2019s dual mandate.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "You heard this at two o\u2019clock, but it\u2019s worth repeating.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Economic activity is expanding at a strong pace.",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q1",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Fed officials' median forecast: rates rise to 4.6% by end of 2027",
+   "quote": "The median participant projects the appropriate federal funds rate to rise to 4.6 percent at the end of next year.",
+   "summary": "Warsh reported that the median FOMC participant sees the policy rate rising further next year.",
+   "why_it_matters": "From today's 4\u20134.25% range, a 4.6% median implies roughly one or two more hikes in 2027. Markets pricing rate cuts would need to reprice, which can pressure bonds and growth stocks.",
+   "score": 92,
+   "topics": [
+    "economy",
+    "policy"
+   ],
+   "assets": [
+    "Fed funds rate",
+    "Treasuries"
+   ],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "Total PCE inflation runs at 3.7 percent this year, falling to 2.4 percent next year.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "The unemployment rate ends this year at 4.1 percent and next year, just a touch higher, at 4.2.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "The median participant projects the appropriate federal funds rate to rise to 4.6 percent at the end of next year.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "This summer, as many of you know, I outlined a set of guiding principles in Jackson Hole\u2014around here we call it the Jackson Hole framework.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Among these principles, I emphasized that monetary policy must do its part to ensure that the aggregate demand side of the economy is broadly consistent with aggregate supply.",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q2",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Warsh sets the bar for future moves: inflation must fall clearly and fast",
+   "quote": "We have to be confident that underlying inflation is moving to our objective, clearly and at sufficient speed. The trends going into today\u2019s meeting showed that further action was needed.",
+   "summary": "Warsh restated his 'Jackson Hole standard' for deciding whether to act again.",
+   "why_it_matters": "This is the test for the next meeting in late January. Hot inflation data before then would raise the odds of another hike; clearly cooling data would lower them.",
+   "score": 88,
+   "topics": [
+    "economy",
+    "policy"
+   ],
+   "assets": [
+    "Fed funds rate"
+   ],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "At a time of fast-moving events in technology, the economy, and geopolitics, there\u2019s no escaping uncertainties.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Yet the Fed\u2019s job is to be serious and steady, deliberative and decisive.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "My standard for policy action is the one I defined in the Jackson Hole framework: We have to be confident that underlying inflation is moving to our objective, clearly and at sufficient speed.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "The trends going into today\u2019s meeting showed that further action was needed.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "So, by unanimous vote just earlier today, we removed a second dose of accommodation.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "We\u2019re using our tools to lower inflation.",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q3",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Warsh notes market doubts over whether huge investment will pay off",
+   "quote": "Financial markets, too\u2014they\u2019re experiencing bouts of volatility, as market participants scrutinize some individual firms and some sectors, querying in some cases whether the scale of investment will be justified by expected revenues.",
+   "summary": "Warsh said markets are questioning whether some firms' and sectors' heavy investment will earn enough revenue.",
+   "why_it_matters": "In context this follows his comments that technology is the largest driver of business investment. The Fed chair acknowledging this scrutiny may add to volatility in AI and data-center related stocks. He did not name any company.",
+   "score": 84,
+   "topics": [
+    "stocks",
+    "economy"
+   ],
+   "assets": [
+    "Tech stocks",
+    "Nasdaq"
+   ],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "While 10-year yields are basically flat since then, what do we see?",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Spreads on the lowest-rated corporate bonds have increased rather considerably\u2014that is, the least capitalized firms are finding credit somewhat harder to come by.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Financial markets, too\u2014they\u2019re experiencing bouts of volatility, as market participants scrutinize some individual firms and some sectors, querying in some cases whether the scale of investment will be justified by expected revenues.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "Some market participants are also asking, \u201cWhen?\u201d What about households?",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Borrowing costs for mortgages and consumer credit are up just a bit.",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q4",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Credit is getting harder to get for the weakest companies",
+   "quote": "Spreads on the lowest-rated corporate bonds have increased rather considerably\u2014that is, the least capitalized firms are finding credit somewhat harder to come by.",
+   "summary": "Warsh said junk-bond spreads have widened considerably since September.",
+   "why_it_matters": "Wider spreads mean riskier companies pay more to borrow. The Fed sees this as its tightening working; investors watch it as an early sign of stress in highly indebted firms.",
+   "score": 82,
+   "topics": [
+    "stocks",
+    "economy"
+   ],
+   "assets": [
+    "High-yield bonds"
+   ],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "Since our policy action in September, it\u2019s clear that financial conditions have tightened for some businesses and households.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "While 10-year yields are basically flat since then, what do we see?",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Spreads on the lowest-rated corporate bonds have increased rather considerably\u2014that is, the least capitalized firms are finding credit somewhat harder to come by.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "Financial markets, too\u2014they\u2019re experiencing bouts of volatility, as market participants scrutinize some individual firms and some sectors, querying in some cases whether the scale of investment will be justified by expected revenues.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Some market participants are also asking, \u201cWhen?\u201d What about households?",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q5",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Dollar up nearly 5% since September, helping cool inflation",
+   "quote": "Since our rate decision in September, the dollar has appreciated by nearly 5 percent on a trade-weighted basis, putting downward pressure on inflation largely through lower import prices.",
+   "summary": "Warsh said the stronger dollar is lowering import prices.",
+   "why_it_matters": "A stronger dollar tends to weigh on commodities, emerging markets and US multinationals' overseas earnings. Warsh noted that dollar policy itself belongs to the Treasury and the President.",
+   "score": 80,
+   "topics": [
+    "economy"
+   ],
+   "assets": [
+    "USD",
+    "DXY"
+   ],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "Now, it\u2019s not the Fed\u2019s role to make pronouncements on the dollar\u2014that\u2019s the province of the Treasury Secretary and, of course, of the President.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "But we do monitor the foreign-exchange value of the dollar and its implications for output, for employment, and for inflation.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Since our rate decision in September, the dollar has appreciated by nearly 5 percent on a trade-weighted basis, putting downward pressure on inflation largely through lower import prices.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "And the stronger demand for dollar-denominated assets is an unmistakable vote of confidence in our country\u2019s economy and its prospects.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "In short, financial conditions are tighter, partly in response to our conduct of monetary policy.",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q6",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Warsh: Fed has acted independently despite calls for cuts",
+   "quote": "The conduct of monetary policy is independent. We've acted independently. From the first day, through today.",
+   "summary": "Asked about the President's demands for a rate cut, Warsh said the Fed's decisions have been independent.",
+   "why_it_matters": "The question noted this is the second hike while President Trump is demanding a cut. Confidence in Fed independence affects long-term interest rates and the dollar.",
+   "score": 82,
+   "topics": [
+    "policy"
+   ],
+   "assets": [
+    "USD",
+    "Treasuries"
+   ],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "I'm interested in a whole range of people's views.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "That's in some ways what we're trying to do is hear what's going on out there.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "The conduct of monetary policy is independent.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "We've acted independently.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "From the first day, through today.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "And it's the assurance to the American people is that's what we'll continue to do.",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q7",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Price increases above 3% are still unusually widespread",
+   "quote": "Fifty-two percent of those goods and services showed price increases above 3 percent. That is still well above the 32 percent level in the two decades that preceded the pandemic and its aftermath.",
+   "summary": "Warsh said 52% of the items in the PCE price index rose more than 3% over the past year.",
+   "why_it_matters": "Broad-based inflation is harder to bring down than price jumps in a few items. It supports the Fed's case for keeping policy tight.",
+   "score": 78,
+   "topics": [
+    "economy"
+   ],
+   "assets": [],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "Then I go through an exercise, which I do frequently, to try to look behind those numbers.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "If I were to look at the 199 individual components of PCE price measures over the past 12 months, what do we find?",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Fifty-two percent of those goods and services showed price increases above 3 percent.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "That is still well above the 32 percent level in the two decades that preceded the pandemic and its aftermath.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "Now, the six-month measure has shown a bit of improvement, as did the measure I just referenced, but I wouldn\u2019t take too much from that.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "It\u2019s still telling us largely the same story.",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q8",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Fed projects inflation falling from 3.7% to 2.4% next year",
+   "quote": "Total PCE inflation runs at 3.7 percent this year, falling to 2.4 percent next year.",
+   "summary": "Warsh read out the median inflation projection from the Fed's new forecasts.",
+   "why_it_matters": "The forecast shows officials expect their hikes to work in 2027. Inflation readings that fall short of that path would put more hikes on the table.",
+   "score": 78,
+   "topics": [
+    "economy"
+   ],
+   "assets": [],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "Now, this document collects the individual views of FOMC participants.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "In the Summary\u2019s median projections, real GDP rises at 2.9 percent this year and 2.5 percent next year.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Total PCE inflation runs at 3.7 percent this year, falling to 2.4 percent next year.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "The unemployment rate ends this year at 4.1 percent and next year, just a touch higher, at 4.2.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "The median participant projects the appropriate federal funds rate to rise to 4.6 percent at the end of next year.",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q9",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Warsh: other central banks are tightening too",
+   "quote": "So a synchronous tightening is to be expected.",
+   "summary": "Warsh said other major central banks appear to be making similar judgments because inflation is not just a US problem.",
+   "why_it_matters": "Tightening by several central banks at once can tighten global financial conditions more than any one bank acting alone, which matters for global stocks, bonds and currencies.",
+   "score": 76,
+   "topics": [
+    "economy",
+    "policy"
+   ],
+   "assets": [],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "And I should note we are not acting alone: other major central banks appear to be making judgments similar to ours.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Inflation is a problem not confined to our shores.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "So a synchronous tightening is to be expected.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "Now, that\u2019s the shape of things as we near the end of 2026 and look to the New Year.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "In the weeks to come, we\u2019ll start to receive some of the findings of the Task Forces you\u2019ve heard me speak about from this podium, we\u2019ll be considering changes to improve the conduct of monetary policy, and taking appropriate action as circumstances require.",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q10",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Warsh says stock prices are not his main focus",
+   "quote": "So, I wouldn't describe myself as terribly focused on the equity markets per se.",
+   "summary": "Asked about the wealth effect, Warsh said he looks at bonds, currencies and commodities more than at the stock market.",
+   "why_it_matters": "This suggests a stock market decline alone may not change the Fed's course, so investors should not count on a quick Fed response to falling share prices.",
+   "score": 75,
+   "topics": [
+    "stocks",
+    "policy"
+   ],
+   "assets": [
+    "S&P 500"
+   ],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "I gave a rendition of the things that were top of mind in Jackson Hole.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "They continue to be.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "So, I wouldn't describe myself as terribly focused on the equity markets per se.",
+     "hit": true
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q11",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Warsh is optimistic on long-run US growth and productivity",
+   "quote": "But over the long term, I think that there is a positive supply shock that is affecting the U.S. economy, is affecting the U.S. economy more than most of our trading partners.",
+   "summary": "Warsh said rising productivity is a positive supply shock for the US economy, though not very relevant to near-term rate decisions.",
+   "why_it_matters": "A higher long-run growth outlook supports the case for US assets over time. He separated it from the policy path over the next several quarters.",
+   "score": 72,
+   "topics": [
+    "economy"
+   ],
+   "assets": [],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "I can't say with certainty, but I expect will continue.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "I think potential growth in the United States over the period of a long period of time, many years out, perhaps beyond the policy conjuncture that is of interest to the financial market watchers that are listening to this show.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "But over the long term, I think that there is a positive supply shock that is affecting the U.S. economy, is affecting the U.S. economy more than most of our trading partners.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "As a result, potential GDP has moved up, and I don't want that to be misinterpreted.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "GDP potential GDP productivity has moved up nicely over the last couple of years.",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q12",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Fed warns bad actors are using new tech against the financial system",
+   "quote": "These advances hold great promise, though we are right to be concerned that bad actors are using these new technologies to disrupt the U.S. financial system.",
+   "summary": "Warsh said the Fed is working across government on cyber risks linked to advances in superintelligence.",
+   "why_it_matters": "Cyber security is now a supervisory priority for banks. It could mean new requirements or spending for financial institutions.",
+   "score": 72,
+   "topics": [
+    "regulation"
+   ],
+   "assets": [
+    "Bank stocks"
+   ],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "While investment growth is relatively broad-based, the technology sector remains the largest driver.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "Advances in superintelligence are having a significant effect on our economy, and on the economies of our biggest trading partners.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "These advances hold great promise, though we are right to be concerned that bad actors are using these new technologies to disrupt the U.S. financial system.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "At the Fed we are alert to these risks.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "We are being vigilant, working with our counterparts across the government to address vulnerabilities, and defending infrastructure and critical systems.",
+     "hit": false
+    }
+   ]
+  },
+  {
+   "id": "_R5bWNkOOVY-q13",
+   "video_id": "_R5bWNkOOVY",
+   "speaker": "Fed Chair Warsh",
+   "headline": "Changes to Fed communications coming in 2027",
+   "quote": "I expect there to be changes in communications in 2027. It won't be done without advance notice to the likes of all of you.",
+   "summary": "Warsh said the Fed will change how it communicates next year, with advance notice, after task force reviews starting in January.",
+   "why_it_matters": "Changes to press conferences, the dot plot or guidance would change how markets read the Fed. He did not say what the changes will be.",
+   "score": 68,
+   "topics": [
+    "policy"
+   ],
+   "assets": [],
+   "t": null,
+   "transcript": [
+    {
+     "t": null,
+     "text": "It's her birthday.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "So, so I guess, I guess we can indulge that.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "I expect there to be changes in communications in 2027.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "It won't be done without advance notice to the likes of all of you.",
+     "hit": true
+    },
+    {
+     "t": null,
+     "text": "I'll have more to say about communications and that strategy early next year.",
+     "hit": false
+    },
+    {
+     "t": null,
+     "text": "As you know, we'll be we the Committee will be hearing from a series of task forces, including the communications task force.",
+     "hit": false
+    }
+   ]
+  }
+ ],
+ "generated_at": "2026-12-15T20:48:32.863206+00:00",
+ "model": "claude-opus-5-5"
+}

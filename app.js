@@ -455,7 +455,7 @@ function renderFeed() {
     <div class="chips" role="group" aria-label="How many">${chip("top", "3", "Top 3")}${chip("top", "5", "Top 5")}${chip("top", "10", "Top 10")}${chip("top", "all", "All important moments")}</div>
     <div class="chips" role="group" aria-label="Topic">${chip("topic", "", "All topics")}${Object.entries(TOPICS).map(([k, v]) => chip("topic", k, v)).join("")}</div>
     <select id="speaker" aria-label="Speaker"><option value="">All speakers</option>${speakers.map((s) => `<option ${s === f.speaker ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
-    <p class="muted">Ranked by AI importance score, weighted by source reliability. Scores and summaries are AI-generated (${esc(feed.model)}); quotes are checked word for word against the video's captions.</p>
+    <p class="muted">Ranked by AI importance score, weighted by source reliability. Scores and summaries are AI-generated (${esc(feed.model)}); quotes are checked word for word against the video's captions or the official transcript.</p>
     ${list.length ? `<div class="feed">${list.map((h) => card(h, videos[h.video_id])).join("")}</div>` : `<div class="state">No highlights match these filters.</div>`}`;
   document.querySelectorAll("#sp .chip").forEach((b) => (b.onclick = () => { f[b.dataset.k] = b.dataset.v; renderFeed(); }));
   $("speaker").onchange = (e) => { f.speaker = e.target.value; renderFeed(); };
@@ -466,29 +466,30 @@ function renderFeed() {
   }));
 }
 function card(h, v = {}) {
-  const at = `https://www.youtube.com/watch?v=${encodeURIComponent(h.video_id)}&t=${h.t}s`;
+  const hasT = h.t != null; // written transcripts have no time marks: never guess one
+  const at = `https://www.youtube.com/watch?v=${encodeURIComponent(h.video_id)}${hasT ? `&t=${h.t}s` : ""}`;
   const when = v.published ? new Date(v.published).toLocaleString() : v.upload_date ? v.upload_date.replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3") : null;
   return `<article class="card hl">
-    <div class="media" id="m-${esc(h.id)}"><img src="${esc(v.thumbnail)}" alt="Thumbnail: ${esc(v.title)}" loading="lazy"><span class="at">${clock(h.t)}</span></div>
+    <div class="media" id="m-${esc(h.id)}"><img src="${esc(v.thumbnail)}" alt="Thumbnail: ${esc(v.title)}" loading="lazy">${hasT ? `<span class="at">${clock(h.t)}</span>` : ""}</div>
     <div class="meta"><span class="label">${esc(h.speaker)}</span><span class="score">Importance <b class="num">${h.score}</b><span class="ai" title="AI-generated score">AI</span></span></div>
     <h3>${esc(h.headline)}</h3>
-    <div class="meta muted">${when ? `<span>Published ${esc(when)}</span>` : ""}<span>At ${clock(h.t)}</span>${v.duration ? `<span>Length ${clock(v.duration)}</span>` : ""}</div>
+    <div class="meta muted">${when ? `<span>Published ${esc(when)}</span>` : ""}<span>${hasT ? `At ${clock(h.t)}` : "Timestamp unavailable"}</span>${v.duration ? `<span>Length ${clock(v.duration)}</span>` : ""}</div>
     <div class="tags">${h.topics.map((t) => `<span>${esc(TOPICS[t] || t)}</span>`).join("")}${h.assets.map((a) => `<span>${esc(a)}</span>`).join("")}</div>
     <p>${esc(h.summary)} <span class="ai">AI summary</span></p>
     <div class="actions">
-      ${v.embeddable ? `<button class="btn primary" data-play="${esc(h.id)}" data-v="${esc(h.video_id)}" data-t="${h.t}">▶ Watch Highlight</button>` : `<a class="btn primary" href="${at}" target="_blank" rel="noopener">▶ Watch Highlight</a>`}
+      ${v.embeddable ? `<button class="btn primary" data-play="${esc(h.id)}" data-v="${esc(h.video_id)}" data-t="${h.t ?? 0}">▶ Watch ${hasT ? "Highlight" : "Video"}</button>` : `<a class="btn primary" href="${at}" target="_blank" rel="noopener">▶ Watch ${hasT ? "Highlight" : "Video"}</a>`}
       <a class="btn" href="${esc(v.url || at)}" target="_blank" rel="noopener">Watch Original Video</a>
       <button data-say="${esc(h.id)}" title="Reads the quote in your device's own voice">🔊 Listen</button>
     </div>
     <details><summary>Expand Summary</summary>
-      <p class="label">Direct quote · ${esc(h.speaker)} at <a href="${at}" target="_blank" rel="noopener">${clock(h.t)}</a></p>
+      <p class="label">Direct quote · ${esc(h.speaker)} ${hasT ? `at <a href="${at}" target="_blank" rel="noopener">${clock(h.t)}</a>` : `· from the <a href="${esc(v.transcript_url)}" target="_blank" rel="noopener">official transcript</a>`}</p>
       <blockquote>“${esc(h.quote)}”</blockquote>
       <p class="label">AI interpretation, not the speaker's words</p>
       <p>${esc(h.why_it_matters)}</p>
     </details>
     <details><summary>Read Transcript</summary>
-      <p class="muted">${esc(v.captions === "uploaded" ? "Captions uploaded with the video" : "Automatic captions; may contain errors")}. Speaker: ${esc(h.speaker)}.</p>
-      <ul class="lines">${h.transcript.map((l) => `<li class="${l.t === h.t ? "hit" : ""}"><a href="https://www.youtube.com/watch?v=${encodeURIComponent(h.video_id)}&t=${l.t}s" target="_blank" rel="noopener">${clock(l.t)}</a><span>${esc(l.text)}</span></li>`).join("")}</ul>
+      <p class="muted">${v.captions === "official" ? `Excerpt from the <a href="${esc(v.transcript_url)}" target="_blank" rel="noopener">official written transcript</a> (no timestamps)` : esc(v.captions === "uploaded" ? "Captions uploaded with the video" : "Automatic captions; may contain errors")}. Speaker: ${esc(h.speaker)}.</p>
+      <ul class="lines">${h.transcript.map((l) => l.t == null ? `<li class="${l.hit ? "hit" : ""}"><span>${esc(l.text)}</span></li>` : `<li class="${l.t === h.t ? "hit" : ""}"><a href="https://www.youtube.com/watch?v=${encodeURIComponent(h.video_id)}&t=${l.t}s" target="_blank" rel="noopener">${clock(l.t)}</a><span>${esc(l.text)}</span></li>`).join("")}</ul>
       <a href="${esc(v.url || at)}" target="_blank" rel="noopener">Full video and captions at the source (${esc(v.channel || "YouTube")})</a>
     </details>
   </article>`;
