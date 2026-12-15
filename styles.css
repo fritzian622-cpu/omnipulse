@@ -142,3 +142,7 @@ nav.bottom a[aria-current="page"] { color: var(--accent); }
 .badge { background: var(--accent); color: var(--on-accent); border-radius: 99px; padding: 0 6px; font-size: .7rem; margin-left: 4px; }
 @media (prefers-reduced-motion: no-preference) { .pill.live::first-letter { animation: blink 1.6s infinite; } }
 @keyframes blink { 50% { opacity: .3; } }
+
+/* auto trade form */
+.autof { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); margin-bottom: 8px; }
+.autof label { display: grid; gap: 4px; font-size: .78rem; font-weight: 600; color: var(--text-2); }

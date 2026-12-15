@@ -32,7 +32,7 @@ const DEFAULT_WATCH = [ // well-known Solana tokens, all looked up live
 ];
 let watch = store.get("op.watch", DEFAULT_WATCH);
 let selected = store.get("op.sel", watch[0]);
-const pairs = {}, hist = {}, auths = store.get("op.auth", {}), top10 = {};
+const pairs = {}, fetched = {}, hist = {}, auths = store.get("op.auth", {}), top10 = {};
 let pump = [], solUsd = null, lastTick = 0, tickErr = "", ticks = 0, amount = 0.5;
 
 async function loadPairs(mints) {
@@ -43,6 +43,7 @@ async function loadPairs(mints) {
     for (const p of list) if (want.has(p.baseToken.address)) (by[p.baseToken.address] ||= []).push(p);
     for (const [m, l] of Object.entries(by)) {
       pairs[m] = l.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0]; // deepest pool sets the price
+      fetched[m] = Date.now();
       const h = (hist[m] ||= []);
       h.push({ t: Date.now(), p: +pairs[m].priceUsd });
       if (h.length > 360) h.shift();
@@ -88,6 +89,7 @@ async function tick(force) {
     // fill in mint authorities a couple at a time so the public RPC isn't flooded
     const need = [selected, ...watch, ...pump].filter((m) => !auths[m] && pairs[m]).slice(0, 2);
     await Promise.allSettled(need.map(loadAuth));
+    if (auto.on) runAuto();
   } catch (e) { tickErr = e.message || "network error"; }
   renderLive();
 }
@@ -117,13 +119,41 @@ function paperBuy(m, sol) {
   paper.log.unshift({ t: Date.now(), side: "BUY", sym: p.sym, qty: cost / price, price, usd: cost });
   store.set("op.paper", paper);
 }
-function paperSell(m) {
+function paperSell(m, reason) {
   const p = paper.pos[m], price = priceOf(m);
   if (!p || !price) return "No live price yet; try again in a few seconds.";
   const got = p.qty * price;
   paper.cash += got; delete paper.pos[m];
-  paper.log.unshift({ t: Date.now(), side: "SELL", sym: p.sym, qty: p.qty, price, usd: got, pnl: got - p.cost });
+  paper.log.unshift({ t: Date.now(), side: "SELL", sym: p.sym, qty: p.qty, price, usd: got, pnl: got - p.cost, reason: reason || "Manual sell" });
   store.set("op.paper", paper);
+}
+
+/* ---------- auto trade (paper): buys only when every evidence check passes; sells at take profit or stop loss ---------- */
+let auto = { ...AUTO_DEFAULTS, ...store.get("op.auto", {}) }, lastScan = [], autoNote = "";
+const cool = {}; // shortcut: in-memory, so a reload clears the 30 min no-rebuy cooldown; persist it if that matters
+const openDet = new Set(); // <details> the viewer opened, kept open across the 10 s re-render
+function runAuto() {
+  for (const [m, p] of Object.entries(paper.pos)) {
+    const why = p.auto && exitReason(p.auto.entry, priceOf(m), p.auto.tp, p.auto.sl);
+    if (why) { paperSell(m, "🤖 " + why); cool[m] = Date.now(); }
+  }
+  const open = Object.values(paper.pos).filter((p) => p.auto).length;
+  lastScan = [...new Set([...watch, ...pump])].filter((m) => pairs[m] && !paper.pos[m] && !(Date.now() - cool[m] < 30 * 60e3))
+    .map((m) => ({ m, ...entryEvidence(pairs[m], auths[m], auto, fetched[m]) }))
+    .sort((a, b) => b.passed - a.passed || b.score - a.score);
+  autoNote = open >= auto.maxPos ? `Holding ${open} auto positions (your maximum), so no new buys.` : "";
+  const pick = !autoNote && lastScan.find((c) => c.ok);
+  if (!pick) return;
+  const err = paperBuy(pick.m, auto.size);
+  if (err) { autoNote = err; return; }
+  paper.pos[pick.m].auto = { entry: priceOf(pick.m), tp: auto.tp, sl: auto.sl };
+  Object.assign(paper.log[0], { reason: `🤖 Auto buy: all ${pick.checks.length} checks passed`, evidence: pick.checks.map((c) => `${c.label}: ${c.detail}`) });
+  store.set("op.paper", paper);
+  lastScan = lastScan.filter((c) => c.m !== pick.m);
+}
+const keepOpen = (key) => `data-det="${esc(key)}" ${openDet.has(key) ? "open" : ""}`;
+function bindDetails() {
+  document.querySelectorAll("details[data-det]").forEach((d) => (d.ontoggle = () => d.open ? openDet.add(d.dataset.det) : openDet.delete(d.dataset.det)));
 }
 
 /* ---------- shared bits ---------- */
@@ -143,7 +173,7 @@ function renderStatus() {
   const age = lastTick ? Math.round((Date.now() - lastTick) / 1000) : null;
   const live = age != null && age < 40 && !tickErr;
   $("status").innerHTML = `<span class="pill ${live ? "live" : lastTick ? "stale" : tickErr ? "off" : ""}">● ${live ? "LIVE" : lastTick ? "STALE" : tickErr ? "OFFLINE" : "CONNECTING"}</span>
-    <span class="pill">SOL <b>${solUsd ? usd.format(solUsd) : "—"}</b></span>
+    ${auto.on ? `<a class="pill live" href="#paper">🤖 AUTO ON</a>` : ""}<span class="pill">SOL <b>${solUsd ? usd.format(solUsd) : "—"}</b></span>
     <button class="pill" id="sync">↻ Sync</button>
     <span class="muted mono">${age != null ? `Updated ${age}s ago` : ""}${tickErr ? ` · last refresh failed: ${esc(tickErr)}` : ""}</span>`;
   $("sync").onclick = () => tick(true);
@@ -227,6 +257,8 @@ function renderLive() {
     renderDetail();
   }
   if ($("positions")) renderPositions();
+  if ($("scan")) renderScan();
+  bindDetails();
   document.querySelectorAll("[data-sel]").forEach((b) => (b.onclick = () => select(b.dataset.sel)));
   document.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = () => copy(b, b.dataset.copy)));
   document.querySelectorAll("[data-buy]").forEach((b) => (b.onclick = () => { const err = paperBuy(b.dataset.buy, amount); err ? flash(b, err) : (flash(b, "Bought (paper)"), renderLive()); }));
@@ -251,7 +283,7 @@ function renderLoaded() {
   const est = solUsd ? amount * solUsd / +p.priceUsd : null;
   $("loaded").innerHTML = `<div class="head"><div><div class="row"><b>Loaded token</b><a class="sym" href="${esc(p.url)}" target="_blank" rel="noopener">$${esc(p.baseToken.symbol)} ↗</a>${scoreTag(s)}${statusTag(p)}</div>
       <div class="muted">${esc(p.baseToken.name)} · Live Mcap <b class="up">${bigf(p.marketCap ?? p.fdv)}</b> · Liquidity ${bigf(p.liquidity?.usd)}</div></div>
-      <div class="row"><button data-copy="${esc(m)}">Copy Mint</button><a class="btn" href="https://pump.fun/coin/${encodeURIComponent(m)}" target="_blank" rel="noopener">Open on Pump.fun ↗</a></div></div>
+      <div class="row"><button data-copy="${esc(m)}">Copy Mint</button><a class="btn" href="https://pump.fun/coin/${encodeURIComponent(m)}" target="_blank" rel="noopener">Open on Pump.fun ↗</a><a class="btn" href="#paper">🤖 Auto trade${auto.on ? ": ON" : ""}</a></div></div>
     <div class="row" style="justify-content:space-between;margin-top:10px">
       <div class="amounts" role="group" aria-label="Paper buy size">${[0.25, 0.5, 1, 2].map((a) => `<button data-amt="${a}" aria-pressed="${a === amount}">${a} SOL</button>`).join("")}</div>
       <div class="row">${held ? `<button data-sell="${esc(m)}">Sell all (paper)</button>` : ""}<button class="primary" data-buy="${esc(m)}">Paper buy ${amount} SOL${solUsd ? ` (~${usd2.format(amount * solUsd)})` : ""}</button></div></div>
@@ -289,20 +321,49 @@ function renderDetail() {
 /* ---------- Paper Lab page ---------- */
 function paperPage() {
   view.innerHTML = `<div class="section-head"><h1>💼 Paper Lab</h1><button id="reset-paper">Reset to $10,000</button></div>
-    <section class="panel" id="pnl"></section><section class="panel"><h2>Open positions</h2><div id="positions"></div></section>
+    <section class="panel" id="pnl"></section>
+    <section class="panel"><div class="section-head" style="margin-top:0"><h2>🤖 Auto trade</h2><button id="auto-toggle"></button></div>
+      <form class="autof" id="autof">${AUTO_FIELDS.map(([k, label, min, max, step]) => `<label>${label}<input type="number" name="${k}" value="${auto[k]}" min="${min}" max="${max}" step="${step}" inputmode="decimal"></label>`).join("")}</form>
+      <p class="muted">Buys only when <b>every</b> evidence check passes on live data, at most one buy per 10 s refresh, from your radar and the Pump.fun list. Each auto position sells by itself at your take profit or stop loss. Runs only while this app is open on your device. Paper money only.</p>
+      <div id="auto-note"></div><h3>Evidence checks on candidates</h3><div id="scan"></div></section>
+    <section class="panel"><h2>Open positions</h2><div id="positions"></div></section>
     <section class="panel"><h2>History</h2><div id="history"></div></section>
     <p class="muted">Practice trading with live prices. No real money moves; fees and slippage aren't modelled. Saved on this device.</p>`;
   $("reset-paper").onclick = () => { paper = { cash: START, pos: {}, log: [] }; store.set("op.paper", paper); paperPage(); };
+  $("autof").onchange = () => {
+    for (const [k, , min, max] of AUTO_FIELDS) {
+      const el = $("autof").elements[k], v = Math.min(max, Math.max(min, +el.value || min)); // clamp bad input instead of trading on it
+      auto[k] = v; el.value = v;
+    }
+    store.set("op.auto", auto);
+  };
+  $("auto-toggle").onclick = () => { auto.on = !auto.on; store.set("op.auto", auto); if (auto.on) runAuto(); renderLive(); };
   renderLive();
+}
+const AUTO_FIELDS = [ // name, label, min, max, step
+  ["tp", "Take profit %", 1, 1000, 1], ["sl", "Stop loss %", 1, 99, 1], ["size", "Buy size (SOL)", 0.01, 100, 0.01],
+  ["maxPos", "Max open auto positions", 1, 20, 1], ["minScore", "Min 1–100 check", 1, 100, 1],
+  ["minLiq", "Min liquidity ($)", 0, 1e9, 1000], ["minVol", "Min 24h volume ($)", 0, 1e10, 1000], ["minAgeH", "Min pair age (hours)", 0, 10000, 1],
+];
+function renderScan() {
+  const t = $("auto-toggle");
+  t.textContent = auto.on ? "⏸ Stop auto trade" : "▶ Start auto trade";
+  t.className = auto.on ? "" : "primary";
+  $("auto-note").innerHTML = autoNote ? `<div class="state warn">${esc(autoNote)}</div>` : "";
+  if (!auto.on && !lastScan.length) { $("scan").innerHTML = `<p class="muted">Start auto trade to scan your radar and the Pump.fun list.</p>`; return; }
+  $("scan").innerHTML = lastScan.slice(0, 8).map((c) => `<details class="card" style="margin:6px 0" ${keepOpen("scan" + c.m)}>
+      <summary><span class="sym">$${esc(sym(c.m))}</span> <span class="tag ${c.ok ? "grad" : ""}">${c.passed}/${c.checks.length} checks</span> ${c.ok ? "· ready to buy" : `· waiting on: ${esc(c.checks.find((x) => !x.pass).label)}`}</summary>
+      <ul class="check">${c.checks.map((x) => `<li><span>${x.pass ? "✅" : "❌"} ${esc(x.label)}</span><b class="mono">${esc(x.detail)}</b></li>`).join("")}</ul></details>`).join("")
+    || `<p class="muted">No candidates loaded yet.</p>`;
 }
 function renderPositions() {
   const rows = Object.entries(paper.pos);
   $("positions").innerHTML = rows.length ? `<table><thead><tr><th>Token</th><th>Value</th><th>PnL</th><th></th></tr></thead><tbody>${rows.map(([m, p]) => {
     const v = p.qty * (priceOf(m) ?? p.cost / p.qty), pl = (v - p.cost) / p.cost * 100;
-    return `<tr><td><span class="sym">$${esc(p.sym)}</span><div class="muted">cost ${usd2.format(p.cost)}</div></td><td class="num">${usd2.format(v)}</td>${pct(pl)}<td><button data-sell="${esc(m)}">Sell</button></td></tr>`;
+    return `<tr><td><span class="sym">$${esc(p.sym)}</span><div class="muted">cost ${usd2.format(p.cost)}</div>${p.auto ? `<div class="muted mono">🤖 TP ${usd.format(p.auto.entry * (1 + p.auto.tp / 100))} · SL ${usd.format(p.auto.entry * (1 - p.auto.sl / 100))}</div>` : ""}</td><td class="num">${usd2.format(v)}</td>${pct(pl)}<td><button data-sell="${esc(m)}">Sell</button></td></tr>`;
   }).join("")}</tbody></table>` : `<p class="muted">No open positions. Use Paper buy on the Radar.</p>`;
   $("history").innerHTML = paper.log.length ? `<table><thead><tr><th>Trade</th><th>Price</th><th>Amount</th><th class="hide-sm">PnL</th></tr></thead><tbody>${paper.log.slice(0, 50).map((l) =>
-    `<tr><td><b class="${l.side === "BUY" ? "up" : "down"}">${l.side}</b> <span class="sym">$${esc(l.sym)}</span><div class="muted">${new Date(l.t).toLocaleString()}</div></td><td class="num">${usd.format(l.price)}</td><td class="num">${usd2.format(l.usd)}</td><td class="num hide-sm ${cls(l.pnl)}">${l.pnl == null ? "" : usd2.format(l.pnl)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">No trades yet.</p>`;
+    `<tr><td><b class="${l.side === "BUY" ? "up" : "down"}">${l.side}</b> <span class="sym">$${esc(l.sym)}</span><div class="muted">${new Date(l.t).toLocaleString()}</div>${l.reason ? `<div class="muted">${esc(l.reason)}</div>` : ""}${l.evidence ? `<details ${keepOpen("log" + l.t)}><summary>Evidence</summary><ul class="check">${l.evidence.map((e) => `<li>✅ ${esc(e)}</li>`).join("")}</ul></details>` : ""}</td><td class="num">${usd.format(l.price)}</td><td class="num">${usd2.format(l.usd)}</td><td class="num hide-sm ${cls(l.pnl)}">${l.pnl == null ? "" : usd2.format(l.pnl)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">No trades yet.</p>`;
 }
 
 /* ---------- Stocks & crypto tables ---------- */
