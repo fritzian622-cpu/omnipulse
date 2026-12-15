@@ -130,15 +130,15 @@ function paperSell(m, reason) {
 
 /* ---------- auto trade (paper): buys only when every evidence check passes; sells at take profit or stop loss ---------- */
 let auto = { ...AUTO_DEFAULTS, ...store.get("op.auto", {}) }, lastScan = [], autoNote = "";
-const cool = {}; // shortcut: in-memory, so a reload clears the 30 min no-rebuy cooldown; persist it if that matters
+const cool = store.get("op.cool", {}); // sell time per mint; saved so a reload keeps the no-rebuy wait
 const openDet = new Set(); // <details> the viewer opened, kept open across the 10 s re-render
 function runAuto() {
   for (const [m, p] of Object.entries(paper.pos)) {
     const why = exitReason(p.auto?.entry ?? p.cost / p.qty, priceOf(m), auto.tp, auto.sl); // manual buys get TP/SL too
-    if (why) { paperSell(m, "🤖 " + why); cool[m] = Date.now(); }
+    if (why) { paperSell(m, "🤖 " + why); cool[m] = Date.now(); store.set("op.cool", cool); }
   }
   const open = Object.values(paper.pos).filter((p) => p.auto).length;
-  lastScan = [...new Set([...watch, ...pump])].filter((m) => pairs[m] && !paper.pos[m] && !(Date.now() - cool[m] < 30 * 60e3))
+  lastScan = [...new Set([...watch, ...pump])].filter((m) => pairs[m] && !paper.pos[m] && !(Date.now() - cool[m] < auto.waitMin * 60e3))
     .map((m) => ({ m, ...entryEvidence(pairs[m], auths[m], auto, fetched[m]) }))
     .sort((a, b) => b.passed - a.passed || b.score - a.score);
   autoNote = open >= auto.maxPos ? `Holding ${open} auto positions (your maximum), so no new buys.` : "";
@@ -282,7 +282,7 @@ function autoLine(m, held) {
   if (held) { const e = held.auto?.entry ?? held.cost / held.qty;
     return `<div class="est">🤖 Auto will sell at ${usd.format(e * (1 + auto.tp / 100))} (take profit +${auto.tp}%) or ${usd.format(e * (1 - auto.sl / 100))} (stop loss −${auto.sl}%)</div>`; }
   const c = lastScan.find((x) => x.m === m);
-  const wait = Math.ceil((cool[m] + 30 * 60e3 - Date.now()) / 60e3);
+  const wait = Math.ceil((cool[m] + auto.waitMin * 60e3 - Date.now()) / 60e3);
   if (wait > 0) return `<div class="est">🤖 Auto sold this token; it won't buy it again for ${wait} min</div>`;
   if (!c) return `<div class="est">🤖 Auto: checking this token…</div>`;
   const miss = c.checks.find((x) => !x.pass);
@@ -355,7 +355,7 @@ function paperPage() {
 const AUTO_FIELDS = [ // name, label, min, max, step
   ["tp", "Take profit %", 1, 1000, 1], ["sl", "Stop loss %", 1, 99, 1], ["size", "Buy size (SOL)", 0.01, 100, 0.01],
   ["maxPos", "Max open auto positions", 1, 20, 1], ["minScore", "Min 1–100 check", 1, 100, 1],
-  ["minLiq", "Min liquidity ($)", 0, 1e9, 1000], ["minVol", "Min 24h volume ($)", 0, 1e10, 1000], ["minAgeH", "Min pair age (hours)", 0, 10000, 1],
+  ["minLiq", "Min liquidity ($)", 0, 1e9, 1000], ["minVol", "Min 24h volume ($)", 0, 1e10, 1000], ["minAgeH", "Min pair age (hours)", 0, 10000, 1], ["waitMin", "Wait before re-buying (min)", 0, 1440, 1],
 ];
 function renderScan() {
   const t = $("auto-toggle");

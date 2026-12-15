@@ -18,7 +18,7 @@ function tokenScore(pair, auth, now = Date.now()) {
 }
 
 /* Auto-trade entry gate: every check must pass, each from live data, or there is no buy. */
-const AUTO_DEFAULTS = { on: false, tp: 35, sl: 10, size: 0.5, minScore: 85, maxPos: 3, minLiq: 50000, minVol: 100000, minAgeH: 24 };
+const AUTO_DEFAULTS = { on: false, tp: 35, sl: 10, size: 0.5, minScore: 85, maxPos: 3, minLiq: 50000, minVol: 100000, minAgeH: 24, waitMin: 30 };
 function entryEvidence(pair, auth, cfg, fetchedAt, now = Date.now()) {
   const s = tokenScore(pair, auth, now), ch = pair?.priceChange || {}, h1 = pair?.txns?.h1 || {};
   const ageH = pair?.pairCreatedAt ? (now - pair.pairCreatedAt) / 36e5 : 0;
