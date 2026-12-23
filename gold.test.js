@@ -59,4 +59,26 @@ g.goldPlace(a, { type: "sellLimit", lots: 0.1, price: 3005 }, 3000, 3000.5);
 g.goldStep(a, 3005, 3005.5);
 assert.deepStrictEqual([a.ordHist[0].state, a.ordHist[0].fill], ["Filled", 3005]);
 
+// indicators on known series
+assert.ok(Math.abs(g.ema([1, 2, 3, 4, 5], 5) - 3) < 1e-9);
+assert.strictEqual(g.rsi(Array.from({ length: 30 }, (_, i) => i)), 100); // only gains
+// auto signal: steady uptrend with small pullbacks -> buy, all checks pass, SL/TP from ATR, size from risk
+const T0 = 1e9, now = Date.now();
+const mk = (n, f) => Array.from({ length: n }, (_, i) => { const base = 3000 + i * 0.5 + f(i); return { time: T0 + i * 3600, open: base - 0.6, high: base + 1, low: base - 1.2, close: base }; });
+let bars = mk(260, (i) => (i % 3 === 0 ? -2 : 0)); // zig-zag so RSI stays below 70
+a = g.newGoldAccount(100);
+let sig = g.goldSignal(a, bars, g.GOLD_AUTO, 3130, 3130.2, now, now);
+assert.strictEqual(sig.side, "buy");
+assert.ok(sig.ok, JSON.stringify(sig.checks.filter((c) => !c.pass)));
+assert.ok(sig.sl < 3130.2 && sig.tp > 3130.2);
+const risk = (3130.2 - sig.sl) * sig.lots * 100;
+assert.ok(risk <= 100 && risk > 50, "risk about 1% of 10,000: " + risk);
+// any failed check blocks it
+assert.ok(!g.goldSignal(a, bars, g.GOLD_AUTO, 3130, 3131, now, now).ok); // spread 1.0 > 0.5
+assert.ok(!g.goldSignal(a, bars, g.GOLD_AUTO, 3130, 3130.2, now - 20e3, now).ok); // stale price
+assert.ok(!g.goldSignal(a, bars, g.GOLD_AUTO, 3130, 3130.2, now, now, bars.at(-1).time).ok); // same candle
+assert.ok(!g.goldSignal(a, bars.slice(0, 100), g.GOLD_AUTO, 3130, 3130.2, now, now).ok); // too little history
+a.hist.push({ closed: now, profit: -400 }); // daily loss limit 3% of 10,000 = 300
+assert.ok(!g.goldSignal(a, bars, g.GOLD_AUTO, 3130, 3130.2, now, now).ok);
+
 console.log("gold ok");

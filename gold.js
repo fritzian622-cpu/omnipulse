@@ -104,4 +104,47 @@ function goldStep(a, bid, ask, now = Date.now()) {
   return ev;
 }
 
-if (typeof module !== "undefined") module.exports = { GOLD, PENDING, newGoldAccount, goldProfit, goldMargin, goldStats, checkTicket, goldOpen, goldPlace, goldClose, goldModify, goldCancel, goldStep };
+
+/* ---------- auto trade: evidence checks on closed candles ---------- */
+const GOLD_AUTO = { on: false, tf: "H1", risk: 1, slAtr: 1.5, tpAtr: 3, maxSpread: 0.5, dailyLoss: 3, maxPos: 1 };
+function ema(vals, n) { const k = 2 / (n + 1); let e = vals.slice(0, n).reduce((s, v) => s + v, 0) / n; for (let i = n; i < vals.length; i++) e = vals[i] * k + e * (1 - k); return e; }
+function rsi(closes, n = 14) { // Wilder's RSI
+  let g = 0, l = 0;
+  for (let i = 1; i <= n; i++) { const d = closes[i] - closes[i - 1]; d > 0 ? (g += d) : (l -= d); }
+  g /= n; l /= n;
+  for (let i = n + 1; i < closes.length; i++) { const d = closes[i] - closes[i - 1]; g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n; }
+  return l === 0 ? 100 : 100 - 100 / (1 + g / l);
+}
+function atr(bars, n = 14) {
+  const tr = bars.slice(1).map((b, i) => Math.max(b.high - b.low, Math.abs(b.high - bars[i].close), Math.abs(b.low - bars[i].close)));
+  let a = tr.slice(0, n).reduce((s, v) => s + v, 0) / n;
+  for (let i = n; i < tr.length; i++) a = (a * (n - 1) + tr[i]) / n;
+  return a;
+}
+const today = (t) => new Date(t).toDateString();
+
+// bars: CLOSED candles, oldest first ({open,high,low,close}). Returns {side, ok, checks, sl, tp, lots}.
+function goldSignal(a, bars, cfg, bid, ask, quoteAt, now = Date.now(), lastEntryBar = null) {
+  const checks = [], add = (label, pass, detail) => checks.push({ label, pass: !!pass, detail });
+  if (bars.length < 210) { add("Enough price history (210 candles)", false, `${bars.length} candles`); return { side: null, ok: false, checks }; }
+  const c = bars.map((b) => b.close), last = bars.at(-1), e20 = ema(c, 20), e50 = ema(c, 50), e200 = ema(c, 200), r = rsi(c), vol = atr(bars);
+  const side = e50 > e200 ? "buy" : "sell", up = side === "buy", entry = up ? ask : bid;
+  const f2 = (x) => x.toFixed(2);
+  add("Fresh price (under 10 s old)", now - quoteAt < 10e3, `${Math.round((now - quoteAt) / 1000)} s old`);
+  add(`Trend: 50-EMA ${up ? "above" : "below"} 200-EMA`, true, `${f2(e50)} vs ${f2(e200)} → ${up ? "uptrend, looking to buy" : "downtrend, looking to sell"}`);
+  add(`Price ${up ? "above" : "below"} 20-EMA`, up ? last.close > e20 : last.close < e20, `close ${f2(last.close)}, 20-EMA ${f2(e20)}`);
+  add(`RSI(14) ${up ? "50–70" : "30–50"} (momentum, not stretched)`, up ? r >= 50 && r <= 70 : r >= 30 && r <= 50, f2(r));
+  add(`Last candle closed ${up ? "up" : "down"}`, up ? last.close > last.open : last.close < last.open, `${f2(last.open)} → ${f2(last.close)}`);
+  add(`Spread ≤ ${cfg.maxSpread}`, ask - bid <= cfg.maxSpread, f2(ask - bid));
+  const lossToday = a.hist.filter((h) => today(h.closed) === today(now)).reduce((s, h) => s + h.profit, 0), limit = (a.start * cfg.dailyLoss) / 100;
+  add(`Daily loss under ${cfg.dailyLoss}%`, lossToday > -limit, `today ${lossToday.toFixed(2)} (limit -${limit.toFixed(2)})`);
+  const open = a.pos.filter((p) => p.auto).length;
+  add(`Open auto trades < ${cfg.maxPos}`, open < cfg.maxPos, `${open} open`);
+  add("One entry per candle", lastEntryBar !== last.time, lastEntryBar === last.time ? "already traded this candle" : "free");
+  const dist = vol * cfg.slAtr, sl = r2(up ? entry - dist : entry + dist), tp = r2(up ? entry + vol * cfg.tpAtr : entry - vol * cfg.tpAtr);
+  const eq = goldStats(a, bid, ask).equity, lots = Math.floor(((eq * cfg.risk) / 100 / (dist * GOLD.contract)) * 100) / 100;
+  add(`Size for ${cfg.risk}% risk ≥ 0.01 lot`, lots >= GOLD.minLot, `${lots.toFixed(2)} lots (S/L ${f2(dist)} away = ${cfg.slAtr}× ATR ${f2(vol)})`);
+  return { side, ok: checks.every((x) => x.pass), checks, sl, tp, lots: Math.min(lots, GOLD.maxLot), entry };
+}
+
+if (typeof module !== "undefined") module.exports = { GOLD, PENDING, newGoldAccount, goldProfit, goldMargin, goldStats, checkTicket, goldOpen, goldPlace, goldClose, goldModify, goldCancel, goldStep, GOLD_AUTO, goldSignal, ema, rsi, atr };

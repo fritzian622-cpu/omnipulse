@@ -22,8 +22,9 @@ function route() {
   for (const k in PAGES) $("v-" + k).classList.toggle("on", k === page);
   document.querySelectorAll("nav a").forEach((a) => (a.hash === "#" + page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("title").innerHTML = page === "history" ? "History<small>XAUUSD</small>" : PAGES[page];
-  $("hdx").innerHTML = page === "trade" ? `<button class="icon" id="new-order" aria-label="New order">＋</button>` : "";
+  $("hdx").innerHTML = (page === "chart" || page === "trade" ? `<button class="icon" id="auto-btn" aria-label="Auto trade">🤖</button>` : "") + (page === "trade" ? `<button class="icon" id="new-order" aria-label="New order">＋</button>` : "");
   if (page === "trade") $("new-order").onclick = () => orderSheet();
+  if ($("auto-btn")) $("auto-btn").onclick = autoSheet;
   if (page === "chart") chartInit();
   render();
 }
@@ -37,6 +38,9 @@ function render() {
   const dir = bid > prevBid ? "up" : bid < prevBid ? "down" : $("q-bid").dataset.dir || "";
   for (const id of ["q-bid", "q-ask"]) { $(id).className = "px num flash " + dir; $(id).dataset.dir = dir; }
   $("q-time").textContent = lastQuote ? `${new Date(lastQuote).toLocaleTimeString()} · spread ${(ask - bid).toFixed(2)}` : "connecting…";
+  const miss = lastSig?.checks.find((c) => !c.pass);
+  $("auto-chip").innerHTML = autoCfg.on ? `🤖 AUTO ON · ${autoCfg.tf} · ${lastSig ? (miss ? `waiting: ${esc(miss.label)}` : "all checks passed") : "loading candles…"}` : "";
+  if ($("auto-live")) $("auto-live").innerHTML = checksHtml();
   if ($("v-trade").classList.contains("on")) renderTrade(st);
   if ($("v-history").classList.contains("on")) renderHistory();
   if ($("v-journal").classList.contains("on")) renderJournal();
@@ -48,7 +52,7 @@ function renderTrade(st) {
   $("acct").innerHTML = line("Balance", money(st.balance)) + line("Equity", money(st.equity)) +
     (acct.pos.length ? line("Margin", money(st.margin)) + line("Free margin", money(st.free)) + line("Margin level (%)", st.level == null ? "—" : money(st.level)) + line("Profit", money(st.float), st.float >= 0 ? "pos" : "neg") : line("Free margin", money(st.free)));
   const pos = acct.pos.map((p) => { const pl = goldProfit(p, bid, ask);
-    return `<div class="row" data-pos="${p.id}" role="button" tabindex="0"><span class="t">XAUUSD, <em class="${p.side === "buy" ? "up" : "down"}">${p.side} ${p.lots.toFixed(2)}</em></span><span class="r num ${pl >= 0 ? "pos" : "neg"}">${money(pl)}</span>
+    return `<div class="row" data-pos="${p.id}" role="button" tabindex="0"><span class="t">${p.auto ? "🤖 " : ""}XAUUSD, <em class="${p.side === "buy" ? "up" : "down"}">${p.side} ${p.lots.toFixed(2)}</em></span><span class="r num ${pl >= 0 ? "pos" : "neg"}">${money(pl)}</span>
       <span class="m num">${px(p.open)} → ${px(p.side === "buy" ? bid : ask)}${p.sl ? ` · S/L ${px(p.sl)}` : ""}${p.tp ? ` · T/P ${px(p.tp)}` : ""} · #${p.id}</span></div>`; }).join("");
   const ord = acct.orders.map((o) => `<div class="row" data-ord="${o.id}" role="button" tabindex="0"><span class="t">XAUUSD, <em class="${o.type.startsWith("buy") ? "up" : "down"}">${PENDING[o.type].toLowerCase()} ${o.lots.toFixed(2)}</em></span><span class="r num">${px(o.price)}</span>
       <span class="m num">placed ${when(o.t)}${o.sl ? ` · S/L ${px(o.sl)}` : ""}${o.tp ? ` · T/P ${px(o.tp)}` : ""} · #${o.id}</span></div>`).join("");
@@ -65,7 +69,8 @@ function renderHistory() {
     const sum = acct.hist.reduce((s, h) => s + h.profit, 0);
     total = `<div class="totals">Profit: <b class="num ${sum >= 0 ? "pos" : "neg"}">${money(sum)}</b> · Deposit: <b class="num">${money(acct.start)}</b> · Balance: <b class="num">${money(acct.balance)}</b></div>`;
     rows = acct.hist.map((h) => `<div class="row"><span class="t">XAUUSD, <em class="${h.side === "buy" ? "up" : "down"}">${h.side} ${h.lots.toFixed(2)}</em></span><span class="r num ${h.profit >= 0 ? "pos" : "neg"}">${money(h.profit)}</span>
-      <span class="m num">${px(h.open)} → ${px(h.close)} · ${esc(h.reason)}<br>${when(h.t)} → ${when(h.closed)} · #${h.id}</span></div>`).join("");
+      <span class="m num">${h.auto ? "🤖 auto · " : ""}${px(h.open)} → ${px(h.close)} · ${esc(h.reason)}<br>${when(h.t)} → ${when(h.closed)} · #${h.id}</span>
+      ${h.evidence ? `<details class="m"><summary>Why it entered</summary><ul class="ev">${h.evidence.map((e) => `<li>✅ ${esc(e)}</li>`).join("")}</ul></details>` : ""}</div>`).join("");
   } else if (histTab === "ord") {
     rows = acct.ordHist.map((o) => `<div class="row"><span class="t">XAUUSD, <em class="${o.type.startsWith("buy") ? "up" : "down"}">${PENDING[o.type].toLowerCase()} ${o.lots.toFixed(2)}</em></span><span class="r">${esc(o.state)}</span>
       <span class="m num">at ${px(o.price)}${o.fill ? ` · filled ${px(o.fill)}` : ""} · ${when(o.done)} · #${o.id}</span></div>`).join("");
@@ -198,6 +203,14 @@ async function loadCandles(fit) {
     chartLines();
   } catch { $("cmsg").textContent = "Couldn't load candles; retrying…"; ch.at = Date.now() - 20e3; }
 }
+// Build the forming candle from each price tick (charts plot the bid); start a new candle the moment its period begins.
+const TF_SEC = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400 }; // W1 is Monday-based: left to the history sync
+function liveBar(price) {
+  const sec = TF_SEC[tf], start = sec && Math.floor(Date.now() / 1000 / sec) * sec + TZ;
+  if (start > ch.last.time) ch.last = { time: start, open: price, high: price, low: price, close: price };
+  else { ch.last.close = price; ch.last.high = Math.max(ch.last.high, price); ch.last.low = Math.min(ch.last.low, price); }
+  ch.series.update(ch.last);
+}
 function chartLines() { // entry, S/L and T/P lines for open positions and pending orders
   if (!ch.series) return;
   ch.lines.forEach((l) => ch.series.removePriceLine(l));
@@ -207,6 +220,51 @@ function chartLines() { // entry, S/L and T/P lines for open positions and pendi
   for (const o of acct.orders) add(o.price, "#E6A700", `#${o.id} ${PENDING[o.type].toLowerCase()} ${o.lots}`);
 }
 
+
+/* ---------- auto trade: opens only when every check in goldSignal passes; S/L and T/P set on every trade ---------- */
+const AUTO_TFS = ["M15", "H1", "H4"];
+let autoCfg = { ...GOLD_AUTO, ...JSON.parse(localStorage.getItem("op.gold.auto") || "{}") }, autoBars = [], autoAt = 0, autoTf = "", lastSig = null;
+const saveAuto = () => localStorage.setItem("op.gold.auto", JSON.stringify(autoCfg));
+async function autoCandles() {
+  const want = autoCfg.tf;
+  try {
+    const rows = await getJSON(`${API}/klines?symbol=${SYM}&interval=${TFS[want]}&limit=300`);
+    if (want !== autoCfg.tf) return;
+    autoBars = rows.slice(0, -1).map((r) => ({ time: r[0] / 1000, open: +r[1], high: +r[2], low: +r[3], close: +r[4] })); // drop the candle still forming
+    autoTf = want; autoAt = Date.now();
+  } catch { autoAt = Date.now() - 20e3; } // retry in ~10 s
+}
+function runAuto() {
+  if (autoTf !== autoCfg.tf || Date.now() - autoAt > 30e3) { autoCandles(); if (autoTf !== autoCfg.tf) return; }
+  lastSig = goldSignal(acct, autoBars, autoCfg, bid, ask, lastQuote, Date.now(), acct.autoBar);
+  if (!lastSig.ok) return;
+  const { side, lots, sl, tp, checks } = lastSig, err = goldOpen(acct, { side, lots, sl, tp }, bid, ask, Date.now(), "🤖 Auto");
+  acct.autoBar = autoBars.at(-1).time; // one entry per candle even if the open failed
+  if (err) { log(`🤖 Auto ${side} skipped: ${err}`); save(); return; }
+  const p = acct.pos.at(-1);
+  p.auto = true; p.evidence = checks.map((c) => `${c.label}: ${c.detail}`);
+  log(`🤖 Auto ${side} ${lots.toFixed(2)} at ${px(p.open)} · S/L ${px(sl)} · T/P ${px(tp)} (#${p.id}) — all ${checks.length} checks passed`);
+  save(); toast(`🤖 Auto ${side.toUpperCase()} ${lots.toFixed(2)} at ${px(p.open)}`); chartLines();
+}
+const checksHtml = () => !autoCfg.on ? `<p class="info">Turn it on to see the live checks.</p>` : !lastSig ? `<p class="info">Loading ${autoCfg.tf} candles…</p>` :
+  `<ul class="ev">${lastSig.checks.map((c) => `<li>${c.pass ? "✅" : "❌"} ${esc(c.label)} <span class="num">· ${esc(c.detail)}</span></li>`).join("")}</ul>
+   ${lastSig.ok ? "" : `<p class="info">No trade until every line is ✅. ${lastSig.sl ? `If it traded now: ${lastSig.side} ${lastSig.lots.toFixed(2)} lots, S/L ${px(lastSig.sl)}, T/P ${px(lastSig.tp)}.` : ""}</p>`}`;
+const AUTO_FIELDS = [["risk", "Risk per trade (% of equity)", 0.1, 10, 0.1], ["slAtr", "Stop loss (× ATR)", 0.5, 10, 0.1], ["tpAtr", "Take profit (× ATR)", 0.5, 20, 0.1],
+  ["maxSpread", "Max spread ($)", 0.01, 5, 0.01], ["dailyLoss", "Daily loss limit (% of deposit)", 0.5, 50, 0.5], ["maxPos", "Max open auto trades", 1, 5, 1]];
+function autoSheet() {
+  openSheet(`<h2>🤖 Auto trade <small>XAUUSD · practice money</small></h2>
+    <button type="button" class="wide" id="a-tog" style="background:${autoCfg.on ? "var(--sell)" : "var(--accent)"};color:${autoCfg.on ? "#fff" : "#001b18"}">${autoCfg.on ? "⏸ Stop auto trade" : "▶ Start auto trade"}</button>
+    <label>Timeframe<select id="a-tf">${AUTO_TFS.map((t) => `<option ${t === autoCfg.tf ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <div class="two">${AUTO_FIELDS.map(([k, l, mn, mx, st]) => `<label>${l}<input id="a-${k}" class="num" type="number" inputmode="decimal" min="${mn}" max="${mx}" step="${st}" value="${autoCfg[k]}"></label>`).join("")}</div>
+    <p class="info">Trend-following: buys in an uptrend (50-EMA over 200-EMA), sells in a downtrend, only after a pullback is over (price back past the 20-EMA, RSI not stretched, last candle in the trade's direction). Every trade gets a stop loss and take profit from the ATR, sized so hitting the stop loses your risk %. It runs only while this page is open.</p>
+    <div id="auto-live">${checksHtml()}</div>
+    <button class="wide" style="background:#2a2f36;color:var(--text)">Close</button>`, () => {
+    $("a-tog").onclick = () => { autoCfg.on = !autoCfg.on; saveAuto(); log(`🤖 Auto trade ${autoCfg.on ? "started" : "stopped"} (${autoCfg.tf}, risk ${autoCfg.risk}%)`); save(); if (autoCfg.on) runAuto(); autoSheet(); render(); };
+    $("a-tf").onchange = () => { autoCfg.tf = $("a-tf").value; lastSig = null; saveAuto(); if (autoCfg.on) runAuto(); render(); };
+    for (const [k, , mn, mx] of AUTO_FIELDS) $("a-" + k).onchange = () => { const v = parseFloat($("a-" + k).value); autoCfg[k] = isNaN(v) ? GOLD_AUTO[k] : Math.min(mx, Math.max(mn, v)); $("a-" + k).value = autoCfg[k]; saveAuto(); };
+  });
+}
+
 /* ---------- live loop ---------- */
 async function poll() {
   try {
@@ -214,10 +272,8 @@ async function poll() {
     prevBid = bid; bid = +q.bidPrice; ask = +q.askPrice; lastQuote = Date.now();
     const ev = goldStep(acct, bid, ask);
     if (ev.length) { ev.forEach(log); save(); toast(ev.join(" · ")); chartLines(); }
-    if (ch.last && $("v-chart").classList.contains("on")) {
-      if (Date.now() - ch.at > 30e3) loadCandles(false);
-      else { ch.last.close = bid; ch.last.high = Math.max(ch.last.high, bid); ch.last.low = Math.min(ch.last.low, bid); ch.series.update(ch.last); }
-    }
+    if (autoCfg.on) runAuto();
+    if (ch.last && $("v-chart").classList.contains("on")) { liveBar(bid); if (Date.now() - ch.at > 60e3) loadCandles(false); }
   } catch { $("q-time").textContent = "price feed unavailable, retrying…"; }
   render();
 }
@@ -225,5 +281,5 @@ async function spot() { try { const d = await getJSON("https://api.gold-api.com/
 
 if (!acct.journal.length) { log(`Demo account opened: ${money(acct.start)} at 1:${acct.lev}`); save(); }
 route();
-poll(); setInterval(poll, 1500);
+poll(); setInterval(poll, 1000);
 spot(); setInterval(spot, 60e3);
