@@ -8,6 +8,10 @@ const API = "https://data-api.binance.vision/api/v3", SYM = "PAXGUSDT";
 const TFS = { M1: "1m", M5: "5m", M15: "15m", M30: "30m", H1: "1h", H4: "4h", D1: "1d", W1: "1w" };
 const KEY = "op.gold";
 
+const BOT_URL = "https://raw.githubusercontent.com/fritzian622-cpu/omnipulse/bot-data/gold-bot.json";
+let view = localStorage.getItem("op.gold.view") === "bot" ? "bot" : "phone", bot = null, botErr = "";
+const shown = () => (view === "bot" ? bot?.acct || newGoldAccount() : acct); // the account on screen; trading always uses acct
+const phoneOnly = () => { if (view !== "bot") return false; toast("This is the 24/7 bot's account: it trades by itself. Switch to 📱 Phone demo to trade by hand."); return true; };
 let acct = load(), bid = 0, ask = 0, prevBid = 0, lastQuote = 0, tf = localStorage.getItem("op.gold.tf") || "H1", histTab = "pos";
 function load() { try { const a = JSON.parse(localStorage.getItem(KEY)); if (a && a.pos) return a; } catch {} return newGoldAccount(100); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(acct)); } catch {} }
@@ -23,7 +27,8 @@ function route() {
   document.querySelectorAll("nav a").forEach((a) => (a.hash === "#" + page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("title").innerHTML = page === "history" ? "History<small>XAUUSD</small>" : PAGES[page];
   $("hdx").innerHTML = (page === "chart" || page === "trade" ? `<button class="icon" id="auto-btn" aria-label="Auto trade">🤖</button>` : "") + (page === "trade" ? `<button class="icon" id="new-order" aria-label="New order">＋</button>` : "");
-  if (page === "trade") $("new-order").onclick = () => orderSheet();
+  if (page === "trade") $("new-order").onclick = () => !phoneOnly() && orderSheet();
+  $("seg").hidden = !["trade", "history", "journal"].includes(page);
   if ($("auto-btn")) $("auto-btn").onclick = autoSheet;
   if (page === "chart") chartInit();
   render();
@@ -31,8 +36,15 @@ function route() {
 addEventListener("hashchange", route);
 
 function render() {
-  const st = goldStats(acct, bid, ask);
-  $("n-eq").textContent = money(st.equity);
+  const A = shown(), st = goldStats(A, bid, ask), open = A.pos.length;
+  // winning or losing at a glance: open profit in green/red while trades are open, otherwise equity
+  $("n-eq").textContent = open ? money(st.float) : money(st.equity);
+  $("n-eq").className = "num " + (open ? (st.float >= 0 ? "pos" : "neg") : "");
+  if ($("v-trade").classList.contains("on")) $("title").innerHTML = `Trade${open ? `<small class="num ${st.float >= 0 ? "pos" : "neg"}">${st.float >= 0 ? "+" : ""}${money(st.float)} USD</small>` : ""}`;
+  document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === view));
+  $("botinfo").hidden = view !== "bot";
+  if (view === "bot") $("botinfo").innerHTML = botLine();
+  renderChartPos(A);
   $("q-bid").textContent = px(bid); $("q-ask").textContent = px(ask);
   $("c-bid").innerHTML = bigPx(bid); $("c-ask").innerHTML = bigPx(ask);
   const dir = bid > prevBid ? "up" : bid < prevBid ? "down" : $("q-bid").dataset.dir || "";
@@ -48,6 +60,7 @@ function render() {
 const bigPx = (v) => { if (!v) return "—"; const s = v.toFixed(2); return `${s.slice(0, -2)}<i>${s.slice(-2)}</i>`; }; // last two digits large, as traders read them
 
 function renderTrade(st) {
+  const acct = shown();
   const line = (k, v, cls = "") => `<div><span>${k}:</span><i></i><span class="num ${cls}">${v}</span></div>`;
   $("acct").innerHTML = line("Balance", money(st.balance)) + line("Equity", money(st.equity)) +
     (acct.pos.length ? line("Margin", money(st.margin)) + line("Free margin", money(st.free)) + line("Margin level (%)", st.level == null ? "—" : money(st.level)) + line("Profit", money(st.float), st.float >= 0 ? "pos" : "neg") : line("Free margin", money(st.free)));
@@ -58,11 +71,12 @@ function renderTrade(st) {
       <span class="m num">placed ${when(o.t)}${o.sl ? ` · S/L ${px(o.sl)}` : ""}${o.tp ? ` · T/P ${px(o.tp)}` : ""} · #${o.id}</span></div>`).join("");
   $("positions").innerHTML = (pos ? `<div class="sub">Positions</div>${pos}` : "") + (ord ? `<div class="sub">Orders</div>${ord}` : "") +
     (!pos && !ord ? `<div class="empty"><span aria-hidden="true">📭</span>No open positions. Tap ＋ or use SELL / BUY on the chart.</div>` : "");
-  document.querySelectorAll("[data-pos]").forEach((r) => (r.onclick = () => posSheet(+r.dataset.pos)));
-  document.querySelectorAll("[data-ord]").forEach((r) => (r.onclick = () => ordSheet(+r.dataset.ord)));
+  document.querySelectorAll("[data-pos]").forEach((r) => (r.onclick = () => !phoneOnly() && posSheet(+r.dataset.pos)));
+  document.querySelectorAll("[data-ord]").forEach((r) => (r.onclick = () => !phoneOnly() && ordSheet(+r.dataset.ord)));
 }
 
 function renderHistory() {
+  const acct = shown();
   document.querySelectorAll("[data-h]").forEach((b) => b.setAttribute("aria-selected", b.dataset.h === histTab));
   let rows = "", total = "";
   if (histTab === "pos") {
@@ -85,6 +99,7 @@ function renderHistory() {
 document.querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => { histTab = b.dataset.h; renderHistory(); }));
 
 function renderJournal() {
+  const acct = shown();
   $("journal").innerHTML = acct.journal.length ? acct.journal.map((j) => `<div class="row" style="cursor:default"><span class="t" style="font-weight:500">${esc(j.msg)}</span><span class="m num">${when(j.t)}</span></div>`).join("")
     : `<div class="empty"><span aria-hidden="true">📝</span>Every order, fill, take profit and stop loss is logged here.</div>`;
 }
@@ -163,6 +178,7 @@ $("lot").onchange = () => ($("lot").value = lots().toFixed(2));
 $("lot-dn").onclick = () => ($("lot").value = Math.max(GOLD.minLot, lots() - 0.01).toFixed(2));
 $("lot-up").onclick = () => ($("lot").value = Math.min(GOLD.maxLot, lots() + 0.01).toFixed(2));
 for (const side of ["sell", "buy"]) $("b-" + side).onclick = () => {
+  if (phoneOnly()) return;
   const err = goldOpen(acct, { side, lots: lots() }, bid, ask);
   if (err) return toast(err);
   log(`${side} ${lots().toFixed(2)} XAUUSD at ${px(side === "buy" ? ask : bid)} (#${acct.next - 1})`);
@@ -216,7 +232,8 @@ function chartLines() { // entry, S/L and T/P lines for open positions and pendi
   ch.lines.forEach((l) => ch.series.removePriceLine(l));
   const add = (price, color, title, style = 2) => price && ch.lines.push(ch.series.createPriceLine({ price, color, title, lineStyle: style, lineWidth: 1, axisLabelVisible: true }));
   ch.lines = [];
-  for (const p of acct.pos) { add(p.open, p.side === "buy" ? "#3B82F6" : "#EF5350", `#${p.id} ${p.side} ${p.lots}`, 0); add(p.sl, "#EF5350", `#${p.id} S/L`); add(p.tp, "#22C55E", `#${p.id} T/P`); }
+  const acct = shown();
+  for (const p of acct.pos) { const pl = goldProfit(p, bid, ask); add(p.open, p.side === "buy" ? "#3B82F6" : "#EF5350", `#${p.id} ${p.side} ${p.lots} · ${pl >= 0 ? "+" : ""}${money(pl)}`, 0); add(p.sl, "#EF5350", `#${p.id} S/L`); add(p.tp, "#22C55E", `#${p.id} T/P`); }
   for (const o of acct.orders) add(o.price, "#E6A700", `#${o.id} ${PENDING[o.type].toLowerCase()} ${o.lots}`);
 }
 
@@ -256,7 +273,7 @@ function autoSheet() {
     <button type="button" class="wide" id="a-tog" style="background:${autoCfg.on ? "var(--sell)" : "var(--accent)"};color:${autoCfg.on ? "#fff" : "#001b18"}">${autoCfg.on ? "⏸ Stop auto trade" : "▶ Start auto trade"}</button>
     <label>Timeframe<select id="a-tf">${AUTO_TFS.map((t) => `<option ${t === autoCfg.tf ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <div class="two">${AUTO_FIELDS.map(([k, l, mn, mx, st]) => `<label>${l}<input id="a-${k}" class="num" type="number" inputmode="decimal" min="${mn}" max="${mx}" step="${st}" value="${autoCfg[k]}"></label>`).join("")}</div>
-    <p class="info">Trend-following: buys in an uptrend (50-EMA over 200-EMA), sells in a downtrend, only after a pullback is over (price back past the 20-EMA, RSI not stretched, last candle in the trade's direction). Every trade gets a stop loss and take profit from the ATR, sized so hitting the stop loses your risk %. It runs only while this page is open.</p>
+    <p class="info">Trend-following: buys in an uptrend (50-EMA over 200-EMA), sells in a downtrend, only after a pullback is over (price back past the 20-EMA, RSI not stretched, last candle in the trade's direction). Every trade gets a stop loss and take profit from the ATR, sized so hitting the stop loses your risk %. This one runs only while this page is open; for trading with your phone off, see the 🤖 24/7 bot account on the Trade screen.</p>
     <div id="auto-live">${checksHtml()}</div>
     <button class="wide" style="background:#2a2f36;color:var(--text)">Close</button>`, () => {
     $("a-tog").onclick = () => { autoCfg.on = !autoCfg.on; saveAuto(); log(`🤖 Auto trade ${autoCfg.on ? "started" : "stopped"} (${autoCfg.tf}, risk ${autoCfg.risk}%)`); save(); if (autoCfg.on) runAuto(); autoSheet(); render(); };
@@ -273,9 +290,28 @@ async function poll() {
     const ev = goldStep(acct, bid, ask);
     if (ev.length) { ev.forEach(log); save(); toast(ev.join(" · ")); chartLines(); }
     if (autoCfg.on) runAuto();
-    if (ch.last && $("v-chart").classList.contains("on")) { liveBar(bid); if (Date.now() - ch.at > 60e3) loadCandles(false); }
+    if (ch.last && $("v-chart").classList.contains("on")) { liveBar(bid); chartLines(); if (Date.now() - ch.at > 60e3) loadCandles(false); }
   } catch { $("q-time").textContent = "price feed unavailable, retrying…"; }
   render();
+}
+async function fetchBot() {
+  try { const r = await fetch(BOT_URL + "?t=" + Math.floor(Date.now() / 60e3), { cache: "no-store" }); if (!r.ok) throw new Error(r.status === 404 ? "not run yet" : "HTTP " + r.status); bot = await r.json(); botErr = ""; }
+  catch (e) { botErr = e.message; }
+  render(); if (view === "bot") chartLines();
+}
+function botLine() {
+  if (!bot) return botErr ? `🤖 The 24/7 bot hasn't reported yet (${esc(botErr)}). It runs on GitHub about every 5 minutes.` : "Loading the 24/7 bot…";
+  const ago = Math.round((Date.now() - bot.lastRun) / 60e3), miss = bot.signal?.checks.find((c) => !c.pass);
+  return `🤖 Runs on GitHub about every 5 min, even with your phone off · last run ${ago <= 0 ? "just now" : ago + " min ago"}${ago > 30 ? " (GitHub can delay runs)" : ""} · ${bot.signal?.ok ? "entered on last run" : miss ? "waiting: " + esc(miss.label) : ""}`;
+}
+// open positions with live profit, shown over the chart so you don't need the Trade tab
+function renderChartPos(A) {
+  if (!$("v-chart").classList.contains("on")) return;
+  const total = A.pos.reduce((s, p) => s + goldProfit(p, bid, ask), 0);
+  $("c-pos").innerHTML = A.pos.length ? `${A.pos.map((p) => { const pl = goldProfit(p, bid, ask);
+      return `<button type="button" data-cpos="${p.id}">${p.auto ? "🤖 " : ""}<em class="${p.side === "buy" ? "up" : "down"}">${p.side} ${p.lots.toFixed(2)}</em> <span class="num">${px(p.open)} → ${px(p.side === "buy" ? bid : ask)}</span> <b class="num ${pl >= 0 ? "pos" : "neg"}">${pl >= 0 ? "+" : ""}${money(pl)}</b></button>`; }).join("")}
+      ${A.pos.length > 1 ? `<div class="num">Total <b class="${total >= 0 ? "pos" : "neg"}">${total >= 0 ? "+" : ""}${money(total)}</b></div>` : ""}${view === "bot" ? `<div>🤖 24/7 bot account</div>` : ""}` : view === "bot" ? `<div>🤖 24/7 bot: no open trades</div>` : "";
+  document.querySelectorAll("[data-cpos]").forEach((b) => (b.onclick = () => !phoneOnly() && posSheet(+b.dataset.cpos)));
 }
 async function spot() { try { const d = await getJSON("https://api.gold-api.com/price/XAU"); $("q-spot").textContent = `${px(d.price)} USD`; } catch {} }
 
@@ -283,3 +319,5 @@ if (!acct.journal.length) { log(`Demo account opened: ${money(acct.start)} at 1:
 route();
 poll(); setInterval(poll, 1000);
 spot(); setInterval(spot, 60e3);
+fetchBot(); setInterval(fetchBot, 60e3);
+document.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { view = b.dataset.view; localStorage.setItem("op.gold.view", view); render(); chartLines(); if (view === "bot") fetchBot(); }));

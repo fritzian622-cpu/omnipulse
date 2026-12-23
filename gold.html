@@ -34,7 +34,8 @@
   .qr { border-bottom: 1px solid var(--line); cursor: pointer; }
   .qr b { font-size: 18px; } .qr small { display: block; color: var(--dim); font-size: 12px; }
   .qr .px { font-size: 22px; }
-  .up { color: var(--up); } .down { color: var(--down); } .pos { color: var(--up); } .neg { color: var(--down); }
+  .up { color: var(--up); } .down { color: var(--down); } .pos { color: #22C55E; } .neg { color: var(--down); }
+  nav a b.pos, nav a[aria-current="page"] b.pos, header h1 small.pos { color: #22C55E; } nav a b.neg, nav a[aria-current="page"] b.neg, header h1 small.neg { color: var(--down); }
   .note { color: var(--dim); font-size: 12px; padding: 10px 16px; }
   /* chart */
   .bar { display: grid; grid-template-columns: 1fr 1.2fr 1fr; height: 64px; }
@@ -87,6 +88,13 @@
   .chip-auto { display: inline-block; margin-top: 4px; font-size: 12px; color: var(--accent); }
   .ev { list-style: none; padding: 0; margin: 6px 0; font-size: 13px; display: grid; gap: 4px; } .ev .num { color: var(--dim); }
   details.m summary { cursor: pointer; color: var(--accent); }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 12px 0; }
+  .seg button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 14px; }
+  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .botinfo { margin: 6px 12px 0; padding: 8px 10px; background: var(--panel); border-radius: 8px; color: var(--dim); font-size: 13px; }
+  .cpos { position: absolute; left: 8px; top: 84px; z-index: 3; display: grid; gap: 4px; max-width: calc(100% - 90px); font-size: 13px; }
+  .cpos button, .cpos div { background: rgba(17,20,24,.85); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; text-align: left; color: var(--text); }
+  .cpos em { font-style: normal; font-weight: 600; }
   #toast { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); background: #1d232b; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; max-width: 92vw; z-index: 9; font-size: 14px; display: none; }
   @media (prefers-reduced-motion: no-preference) { .flash { transition: color .3s; } }
 </style>
@@ -94,6 +102,8 @@
 <body>
 <header><button class="icon" id="menu" aria-label="Menu">☰</button><h1 id="title">Quotes</h1><span id="hdx"></span></header>
 <main>
+  <div class="seg" id="seg" role="group" aria-label="Account" hidden><button type="button" data-view="phone">📱 Phone demo</button><button type="button" data-view="bot">🤖 24/7 bot</button></div>
+  <p class="botinfo" id="botinfo" hidden></p>
   <section id="v-quotes">
     <div class="qh"><span>Symbol</span><span>Bid</span><span>Ask</span></div>
     <div class="qr" id="q-gold" role="button" tabindex="0" aria-label="Open XAUUSD chart"><span><b>XAUUSD</b><small id="q-time">connecting…</small></span><span class="px num" id="q-bid">—</span><span class="px num" id="q-ask">—</span></div>
@@ -107,7 +117,7 @@
       <button class="buy" id="b-buy"><small>BUY</small><span class="big num" id="c-ask">—</span></button>
     </div>
     <div class="tfs" id="tfs" role="group" aria-label="Timeframe"></div>
-    <div id="chart"><div class="ctitle"><b>XAUUSD</b> · <span id="c-tf"></span><br>Gold vs US Dollar<br><span id="auto-chip" class="chip-auto"></span></div><div id="cmsg">Loading chart…</div></div>
+    <div id="chart"><div class="ctitle"><b>XAUUSD</b> · <span id="c-tf"></span><br>Gold vs US Dollar<br><span id="auto-chip" class="chip-auto"></span></div><div id="cmsg">Loading chart…</div><div class="cpos" id="c-pos" aria-live="off"></div></div>
   </section>
   <section id="v-trade">
     <div class="acct" id="acct"></div>

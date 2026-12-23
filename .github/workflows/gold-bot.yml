@@ -1,0 +1,33 @@
+# 24/7 gold demo bot (practice money). Runs about every 5 minutes; GitHub may delay scheduled runs.
+# State lives on the bot-data branch (one commit, force-pushed) so it never triggers a Pages deploy.
+name: Gold bot
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: gold-bot
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Load state
+        run: |
+          mkdir -p out
+          git fetch -q origin bot-data && git show origin/bot-data:gold-bot.json > out/gold-bot.json || echo '{}' > out/gold-bot.json
+      - name: Run bot
+        run: node bot/gold_bot.js out/gold-bot.json
+      - name: Save state
+        run: |
+          cd out
+          git init -q -b bot-data
+          git add gold-bot.json
+          git -c user.name=gold-bot -c user.email=gold-bot@users.noreply.github.com commit -qm "bot state"
+          git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" bot-data

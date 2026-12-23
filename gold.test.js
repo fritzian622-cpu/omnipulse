@@ -81,4 +81,14 @@ assert.ok(!g.goldSignal(a, bars.slice(0, 100), g.GOLD_AUTO, 3130, 3130.2, now, n
 a.hist.push({ closed: now, profit: -400 }); // daily loss limit 3% of 10,000 = 300
 assert.ok(!g.goldSignal(a, bars, g.GOLD_AUTO, 3130, 3130.2, now, now).ok);
 
+// bot replay: S/L or T/P touched by a 1-minute candle closes at that level; both touched -> stop loss
+a = g.newGoldAccount(100);
+g.goldOpen(a, { side: "buy", lots: 0.1, sl: 2990, tp: 3020 }, 3000, 3000, 1000 * 60 * 100);
+g.goldOpen(a, { side: "sell", lots: 0.1, sl: 3010, tp: 2980 }, 3000, 3000, 1000 * 60 * 100);
+const c = (m, low, high) => ({ time: m * 60, open: 3000, high, low, close: 3000 });
+let rp = g.goldReplay(a, [c(98, 2900, 3100), c(100, 2995, 3005), c(101, 2989, 3011)], 0); // minute 98 is before the open: ignored
+assert.deepStrictEqual(a.hist.map((h) => [h.side, h.reason, h.close]).sort(), [["buy", "Stop loss", 2990], ["sell", "Stop loss", 3010]]);
+assert.strictEqual(rp.after, 101 * 60);
+assert.strictEqual(g.goldReplay(a, [c(101, 0, 9999)], rp.after).ev.length, 0); // already-seen candles skipped
+
 console.log("gold ok");

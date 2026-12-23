@@ -1,0 +1,1 @@
+{ "tf": "H1", "risk": 1, "slAtr": 1.5, "tpAtr": 3, "maxSpread": 0.5, "dailyLoss": 3, "maxPos": 1, "deposit": 10000, "lev": 100 }

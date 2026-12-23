@@ -147,4 +147,23 @@ function goldSignal(a, bars, cfg, bid, ask, quoteAt, now = Date.now(), lastEntry
   return { side, ok: checks.every((x) => x.pass), checks, sl, tp, lots: Math.min(lots, GOLD.maxLot), entry };
 }
 
-if (typeof module !== "undefined") module.exports = { GOLD, PENDING, newGoldAccount, goldProfit, goldMargin, goldStats, checkTicket, goldOpen, goldPlace, goldClose, goldModify, goldCancel, goldStep, GOLD_AUTO, goldSignal, ema, rsi, atr };
+
+// 24/7 bot: replay closed 1-minute candles since the last run and close at the S/L or T/P price a candle touched.
+// If one candle touched both, the stop loss is assumed first (the cautious reading of a candle).
+function goldReplay(a, candles, after) {
+  const ev = [];
+  for (const c of candles) {
+    if (c.time <= after) continue;
+    for (const p of [...a.pos]) {
+      if ((c.time + 60) * 1000 <= p.t) continue; // this minute ended before the trade opened
+      const up = p.side === "buy", sl = p.sl && (up ? c.low <= p.sl : c.high >= p.sl), tp = p.tp && (up ? c.high >= p.tp : c.low <= p.tp);
+      if (!sl && !tp) continue;
+      const at = sl ? p.sl : p.tp, h = goldClose(a, p.id, at, at, sl ? "Stop loss" : "Take profit", (c.time + 60) * 1000);
+      ev.push(`#${h.id} ${h.reason} at ${at.toFixed(2)}: ${h.profit >= 0 ? "+" : ""}${h.profit.toFixed(2)}`);
+    }
+    after = c.time;
+  }
+  return { ev, after };
+}
+
+if (typeof module !== "undefined") module.exports = { GOLD, PENDING, newGoldAccount, goldProfit, goldMargin, goldStats, checkTicket, goldOpen, goldPlace, goldClose, goldModify, goldCancel, goldStep, GOLD_AUTO, goldSignal, goldReplay, ema, rsi, atr };
