@@ -52,7 +52,7 @@ function render() {
   for (const id of ["q-bid", "q-ask"]) { $(id).className = "px num flash " + dir; $(id).dataset.dir = dir; }
   $("q-time").textContent = lastQuote ? `${new Date(lastQuote).toLocaleTimeString()} · spread ${(ask - bid).toFixed(2)}` : "connecting…";
   const miss = lastSig?.checks.find((c) => !c.pass);
-  $("auto-chip").innerHTML = autoCfg.on ? `🤖 AUTO ON · ${autoCfg.tf} · ${lastSig ? (miss ? `waiting: ${esc(miss.label)}` : "all checks passed") : "loading candles…"}` : "";
+  $("auto-chip").innerHTML = autoCfg.on && !folded ? `🤖 AUTO ON · ${autoCfg.tf} · ${lastSig ? (miss ? `waiting: ${esc(miss.label)}` : "all checks passed") : "loading candles…"}` : "";
   if ($("auto-live")) $("auto-live").innerHTML = checksHtml();
   if ($("v-trade").classList.contains("on")) renderTrade(st);
   if ($("v-history").classList.contains("on")) renderHistory();
@@ -333,13 +333,16 @@ function botLine() {
   return `🤖 Runs on GitHub about every 5 min, even with your phone off · last run ${ago <= 0 ? "just now" : ago + " min ago"}${ago > 30 ? " (GitHub can delay runs)" : ""} · ${bot.signal?.ok ? "entered on last run" : miss ? "waiting: " + esc(miss.label) : ""}`;
 }
 // open positions with live profit, shown over the chart so you don't need the Trade tab
+let folded = localStorage.getItem("op.gold.fold") === "1"; // chart overlay folded to one small pill
 function renderChartPos(A) {
   if (!$("v-chart").classList.contains("on")) return;
-  const total = A.pos.reduce((s, p) => s + goldProfit(p, bid, ask), 0);
-  $("c-pos").innerHTML = A.pos.length ? `${A.pos.map((p) => { const pl = goldProfit(p, bid, ask);
+  const total = A.pos.reduce((s, p) => s + goldProfit(p, bid, ask), 0), sign = total >= 0 ? "+" : "";
+  const fold = `<button type="button" id="c-fold" aria-expanded="${!folded}" aria-label="${folded ? "Show" : "Hide"} trades on the chart">${folded ? `▸ ${view === "bot" ? "🤖 " : ""}${A.pos.length} open${A.pos.length ? ` <b class="num ${total >= 0 ? "pos" : "neg"}">${sign}${money(total)}</b>` : ""}` : "▾ hide"}</button>`;
+  $("c-pos").innerHTML = folded ? fold : fold + (A.pos.length ? `${A.pos.map((p) => { const pl = goldProfit(p, bid, ask);
       return `<button type="button" data-cpos="${p.id}">${p.auto ? "🤖 " : ""}<em class="${p.side === "buy" ? "up" : "down"}">${p.side} ${p.lots.toFixed(2)}</em> <span class="num">${px(p.open)} → ${px(p.side === "buy" ? bid : ask)}</span> <b class="num ${pl >= 0 ? "pos" : "neg"}">${pl >= 0 ? "+" : ""}${money(pl)}</b></button>`; }).join("")}
-      ${A.pos.length > 1 ? `<div class="num">Total <b class="${total >= 0 ? "pos" : "neg"}">${total >= 0 ? "+" : ""}${money(total)}</b></div>` : ""}${view === "bot" ? `<div>🤖 24/7 bot account</div>` : ""}` : view === "bot" ? `<div>🤖 24/7 bot: no open trades</div>` : "";
+      ${A.pos.length > 1 ? `<div class="num">Total <b class="${total >= 0 ? "pos" : "neg"}">${total >= 0 ? "+" : ""}${money(total)}</b></div>` : ""}${view === "bot" ? `<div>🤖 24/7 bot account</div>` : ""}` : view === "bot" ? `<div>🤖 24/7 bot: no open trades</div>` : "");
   document.querySelectorAll("[data-cpos]").forEach((b) => (b.onclick = () => !phoneOnly() && posSheet(+b.dataset.cpos)));
+  $("c-fold").onclick = () => { folded = !folded; localStorage.setItem("op.gold.fold", folded ? "1" : "0"); render(); };
 }
 async function spot() { try { const d = await getJSON("https://api.gold-api.com/price/XAU"); $("q-spot").textContent = `${px(d.price)} USD`; } catch {} }
 
