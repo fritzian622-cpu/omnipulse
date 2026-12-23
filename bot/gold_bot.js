@@ -28,9 +28,9 @@ async function main() {
   for (const p of a.pos) if (p.auto && !p.r && p.sl) p.r = Math.abs(p.sl - p.open); // trades from before the agent get break-even protection too
   if (!a.journal.length) log(`🤖 24/7 bot account opened: ${a.start.toFixed(2)} at 1:${a.lev}`);
 
-  // 1) replay closed 1-minute candles (up to the last 1000 minutes) for S/L and T/P
-  const m1 = (await get(`${API}/klines?symbol=${SYM}&interval=1m&limit=1000`)).map(bar).slice(0, -1);
-  const rp = g.goldReplay(a, m1, st.lastM1 || 0);
+  // 1) replay every closed 1-minute candle since the last run, however late GitHub started this one
+  const after = st.lastM1 || Math.floor(now / 60000) * 60 - 60;
+  const rp = g.goldReplay(a, await g.goldMinutes(get, API, SYM, after, now), after);
   rp.ev.forEach((e) => log("🤖 " + e));
   st.lastM1 = rp.after;
 

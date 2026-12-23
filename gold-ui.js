@@ -10,7 +10,8 @@ const KEY = "op.gold";
 
 const BOT_URL = "https://raw.githubusercontent.com/fritzian622-cpu/omnipulse/bot-data/gold-bot.json";
 let view = localStorage.getItem("op.gold.view") === "bot" ? "bot" : "phone", bot = null, botErr = "";
-const shown = () => (view === "bot" ? bot?.acct || newGoldAccount() : acct); // the account on screen; trading always uses acct
+let botLive = null; // the bot's account brought up to this second: replayed minutes since its last run + live price (display only)
+const shown = () => (view === "bot" ? botLive || bot?.acct || newGoldAccount() : acct); // the account on screen; trading always uses acct
 const phoneOnly = () => { if (view !== "bot") return false; toast("This is the 24/7 bot's account: it trades by itself. Switch to 📱 Phone demo to trade by hand."); return true; };
 let acct = load(), bid = 0, ask = 0, prevBid = 0, lastQuote = 0, tf = localStorage.getItem("op.gold.tf") || "H1", histTab = "pos";
 function load() { try { const a = JSON.parse(localStorage.getItem(KEY)); if (a && a.pos) return a; } catch {} return newGoldAccount(100); }
@@ -289,10 +290,31 @@ function autoSheet() {
 }
 
 /* ---------- live loop ---------- */
+// Every closed minute, replay 1-minute candles for S/L, T/P and pending fills: catches spikes between the 1-second polls
+// and everything that happened while the phone slept or the page was closed, at the exact S/L / T/P price.
+let syncing = false, botLiveKey = "";
+async function syncMinutes() {
+  const last = Math.floor(Date.now() / 60e3) * 60 - 60; // start of the last closed minute
+  if (acct.lastM1 == null || !(acct.pos.length || acct.orders.length)) acct.lastM1 = last;
+  else if (acct.lastM1 < last) {
+    const rp = goldReplay(acct, await goldMinutes(getJSON, API, SYM, acct.lastM1), acct.lastM1);
+    acct.lastM1 = rp.after;
+    if (rp.ev.length) { rp.ev.forEach(log); toast(rp.ev.join(" · ")); chartLines(); }
+    save();
+  }
+  if (bot && bot.lastM1 && botLiveKey !== `${bot.lastRun}:${last}`) {
+    const b = structuredClone(bot.acct);
+    goldReplay(b, await goldMinutes(getJSON, API, SYM, bot.lastM1), bot.lastM1);
+    botLive = b; botLiveKey = `${bot.lastRun}:${last}`;
+  }
+}
 async function poll() {
+  if (syncing) return; // never judge S/L at the live price before the minutes before it are replayed
   try {
+    syncing = true; await syncMinutes().finally(() => (syncing = false));
     const q = await getJSON(`${API}/ticker/bookTicker?symbol=${SYM}`);
     prevBid = bid; bid = +q.bidPrice; ask = +q.askPrice; lastQuote = Date.now();
+    if (botLive) goldStep(botLive, bid, ask);
     const ev = goldStep(acct, bid, ask);
     if (ev.length) { ev.forEach(log); save(); toast(ev.join(" · ")); chartLines(); }
     if (autoCfg.on) runAuto();

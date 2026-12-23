@@ -126,4 +126,20 @@ assert.deepStrictEqual(a.hist.map((h) => [h.side, h.reason, h.close]).sort(), [[
 assert.strictEqual(rp.after, 101 * 60);
 assert.strictEqual(g.goldReplay(a, [c(101, 0, 9999)], rp.after).ev.length, 0); // already-seen candles skipped
 
-console.log("gold ok");
+// a trade opened mid-minute is not judged on that minute's earlier prices
+a = g.newGoldAccount(100);
+g.goldOpen(a, { side: "buy", lots: 0.1, sl: 2990, tp: 3020 }, 3000, 3000, (5 * 60 + 30) * 1000);
+g.goldReplay(a, [m(5, 2980, 3001), m(6, 2995, 3005)], 0);
+assert.strictEqual(a.pos.length, 1);
+g.goldReplay(a, [m(7, 2989, 3005)], 6 * 60);
+assert.deepStrictEqual([a.hist[0].reason, a.hist[0].close], ["Stop loss", 2990]);
+
+// goldMinutes pages through long gaps and drops the minute still forming
+(async () => {
+  const urls = [], rows = (from, n) => Array.from({ length: n }, (_, i) => [(from + i * 60) * 1000, "1", "2", "0.5", "1.5"]);
+  const get = async (u) => { urls.push(u); const from = +u.match(/startTime=(\d+)/)[1] / 1000; return rows(from, Math.min(1000, (2500 * 60 - from) / 60 + 1)); };
+  const out = await g.goldMinutes(get, "X", "S", -60, 2500 * 60 * 1000);
+  assert.strictEqual(urls.length, 3);
+  assert.deepStrictEqual([out.length, out[0].time, out.at(-1).time], [2500, 0, 2499 * 60]);
+  console.log("gold ok");
+})();

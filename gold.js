@@ -180,6 +180,7 @@ function goldAgent(a, bars, cfg, bid, ask, quoteAt, now = Date.now()) {
 // 24/7 bot: replay closed 1-minute candles since the last run. Pending orders fill at their price, S/L and T/P close at
 // their level. Cautious reading of a candle: if it touched both S/L and T/P, the stop loss counts; a trade is checked for
 // its stop loss in the minute it filled but its target only from the next minute; stops tighten after the minute's checks.
+// A trade opened at the live price is checked from its first whole minute (the live price covered the rest).
 function goldReplay(a, candles, after) {
   const ev = [], hit = (p, c) => { const up = p.side === "buy"; return p.sl && (up ? c.low <= p.sl : c.high >= p.sl) ? "sl" : p.tp && (up ? c.high >= p.tp : c.low <= p.tp) ? "tp" : ""; };
   const shut = (p, at, reason, t) => { const h = goldClose(a, p.id, at, at, reason, t); ev.push(`#${h.id} ${reason} at ${at.toFixed(2)}: ${h.profit >= 0 ? "+" : ""}${h.profit.toFixed(2)}`); };
@@ -187,12 +188,12 @@ function goldReplay(a, candles, after) {
     if (c.time <= after) continue;
     const end = (c.time + 60) * 1000;
     for (const p of [...a.pos]) {
-      if (end <= p.t) continue; // this minute ended before the trade opened
+      if (c.time * 1000 < p.t) continue; // this minute started before the trade opened
       const h = hit(p, c);
       if (h) shut(p, h === "sl" ? p.sl : p.tp, h === "sl" ? "Stop loss" : "Take profit", end);
     }
     for (const o of [...a.orders]) {
-      if (end <= o.t || !{ buyLimit: c.low <= o.price, buyStop: c.high >= o.price, sellLimit: c.high >= o.price, sellStop: c.low <= o.price }[o.type]) continue;
+      if (c.time * 1000 < o.t || !{ buyLimit: c.low <= o.price, buyStop: c.high >= o.price, sellLimit: c.high >= o.price, sellStop: c.low <= o.price }[o.type]) continue;
       a.orders = a.orders.filter((x) => x !== o);
       const err = goldOpen(a, { side: o.type.startsWith("buy") ? "buy" : "sell", lots: o.lots, sl: o.sl, tp: o.tp, meta: o.meta }, o.price, o.price, end, PENDING[o.type]);
       keep(a.ordHist, { ...o, state: err ? "Rejected" : "Filled", fill: err ? null : o.price, done: end });
@@ -206,4 +207,18 @@ function goldReplay(a, candles, after) {
   return { ev, after };
 }
 
-if (typeof module !== "undefined") module.exports = { GOLD, PENDING, newGoldAccount, goldProfit, goldMargin, goldStats, checkTicket, goldOpen, goldPlace, goldClose, goldModify, goldCancel, goldStep, GOLD_AUTO, goldAgent, goldProtect, goldReplay, ema, rsi, atr };
+// Closed 1-minute candles after `after` (unix s), oldest first. get = a fetch-JSON function. Pages through long gaps
+// (phone closed overnight, delayed bot runs). shortcut: stops after 30 pages (~3 weeks); older gaps are not replayed.
+async function goldMinutes(get, api, sym, after, now = Date.now()) {
+  const out = [], done = (t) => t + 60 <= now / 1000;
+  for (let from = after + 60, page = 0; done(from) && page < 30; page++) {
+    const rows = await get(`${api}/klines?symbol=${sym}&interval=1m&startTime=${from * 1000}&limit=1000`);
+    const bars = rows.map((r) => ({ time: r[0] / 1000, open: +r[1], high: +r[2], low: +r[3], close: +r[4] })).filter((b) => done(b.time));
+    out.push(...bars);
+    if (rows.length < 1000 || !bars.length) break;
+    from = bars.at(-1).time + 60;
+  }
+  return out;
+}
+
+if (typeof module !== "undefined") module.exports = { GOLD, PENDING, newGoldAccount, goldProfit, goldMargin, goldStats, checkTicket, goldOpen, goldPlace, goldClose, goldModify, goldCancel, goldStep, GOLD_AUTO, goldAgent, goldProtect, goldReplay, goldMinutes, ema, rsi, atr };
