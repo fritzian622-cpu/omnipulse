@@ -228,7 +228,9 @@ function radarShell(tab) {
     } catch (err) { msg.innerHTML = `<div class="state error">${esc(err.message)}</div>`; }
   };
   const box = $("tab");
-  if (tab === "radar" || tab === "pump") box.innerHTML = `<div class="section-head"><h2>${tab === "pump" ? "Newest Pump.fun tokens with a profile on DexScreener" : "Your radar"}</h2><span class="muted" id="count"></span></div><div class="grid" id="list"></div><section class="panel" id="detail"></section>`;
+  if (tab === "radar" || tab === "pump") box.innerHTML = `<div class="section-head"><h2>${tab === "pump" ? "Newest Pump.fun tokens with a profile on DexScreener" : "Your radar"}</h2><span class="muted" id="count"></span></div><div class="grid" id="list"></div><section class="panel" id="detail"><div id="dhead"></div>
+    <div class="chips" id="tf" role="group" aria-label="Chart timeframe">${Object.keys(TF).map((k) => `<button class="chip" data-tf="${k}" aria-pressed="${k === tf}">${k}</button>`).join("")}</div>
+    <div id="tvc" class="tvc" role="img" aria-label="Candlestick price chart"></div><div class="muted mono" id="tvnote"></div><div id="dbody"></div></section>`;
   if (tab === "speeches") speeches(box);
   if (tab === "markets") marketsTab(box);
   if (tab === "ai") aiTab(box);
@@ -303,19 +305,76 @@ function renderLoaded() {
   document.querySelectorAll("[data-amt]").forEach((b) => (b.onclick = () => { amount = +b.dataset.amt; renderLive(); }));
 }
 
+/* ---------- candle chart: GeckoTerminal OHLCV (free, CORS) drawn with TradingView Lightweight Charts ---------- */
+const TF = { "1m": ["minute", 1], "5m": ["minute", 5], "15m": ["minute", 15], "1h": ["hour", 1], "4h": ["hour", 4], "1D": ["day", 1] };
+let tf = TF[store.get("op.tf")] ? store.get("op.tf") : "15m";
+const cv = { el: null, chart: null, candles: null, vol: null, key: "", at: 0, busy: false, last: null };
+const TZ = -new Date().getTimezoneOffset() * 60; // the library labels in UTC; shift so the axis shows local time
+async function drawChart() {
+  const el = $("tvc"), m = selected, p = pairs[m], note = $("tvnote");
+  if (!el || !p) return;
+  if (!window.LightweightCharts) { note.textContent = "The chart library didn't load; check your connection and reload."; return; }
+  const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
+  const theme = document.documentElement.dataset.theme || "dark";
+  if (cv.el !== el || cv.theme !== theme) { // new panel or theme: build a fresh chart in the current colours
+    if (cv.chart) cv.chart.remove();
+    cv.chart = LightweightCharts.createChart(el, {
+      autoSize: true,
+      layout: { background: { color: "transparent" }, textColor: v("--text-2"), fontFamily: "JetBrains Mono, monospace", fontSize: 11 },
+      grid: { vertLines: { color: v("--border") }, horzLines: { color: v("--border") } },
+      rightPriceScale: { borderColor: v("--border"), scaleMargins: { top: 0.08, bottom: 0.25 } },
+      timeScale: { borderColor: v("--border"), timeVisible: true, secondsVisible: false },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    });
+    cv.candles = cv.chart.addCandlestickSeries({ upColor: v("--up"), downColor: v("--down"), borderVisible: false, wickUpColor: v("--up"), wickDownColor: v("--down") });
+    cv.vol = cv.chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
+    cv.chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+    cv.el = el; cv.theme = theme; cv.key = "";
+  }
+  const key = p.pairAddress + tf, price = +p.priceUsd;
+  if (key === cv.key && Date.now() - cv.at < 30e3) { // between fetches: move the last candle with the live price
+    const last = cv.last;
+    if (last && price) { last.close = price; last.high = Math.max(last.high, price); last.low = Math.min(last.low, price); cv.candles.update(last); }
+    return;
+  }
+  if (cv.busy) return;
+  cv.busy = true;
+  const want = tf;
+  try {
+    const [unit, agg] = TF[want];
+    const d = await getJSON(`https://api.geckoterminal.com/api/v2/networks/solana/pools/${p.pairAddress}/ohlcv/${unit}?aggregate=${agg}&limit=300`);
+    if (selected !== m || tf !== want) return; // switched token or timeframe while loading; the next call draws it
+    const rows = (d.data?.attributes?.ohlcv_list || []).slice().reverse();
+    if (!rows.length) throw new Error("no candles");
+    const digits = Math.min(10, Math.max(2, 3 - Math.floor(Math.log10(price || rows.at(-1)[4]))));
+    cv.candles.applyOptions({ priceFormat: { type: "price", precision: digits, minMove: 10 ** -digits } });
+    const bars = rows.map(([t, o, h, l, c]) => ({ time: t + TZ, open: o, high: h, low: l, close: c }));
+    cv.candles.setData(bars);
+    cv.vol.setData(rows.map(([t, o, , , c, vol]) => ({ time: t + TZ, value: vol, color: (c >= o ? v("--up") : v("--down")) + "66" })));
+    cv.last = { ...bars.at(-1) };
+    if (key !== cv.key) cv.chart.timeScale().setVisibleLogicalRange({ from: bars.length - 120, to: bars.length + 3 }); // latest 120 candles; pinch or drag for more
+    cv.key = key; cv.at = Date.now();
+    note.innerHTML = `${want} candles · ${bars.length} bars · your local time · updated ${new Date().toLocaleTimeString()} · data <a href="https://www.geckoterminal.com/solana/pools/${esc(p.pairAddress)}" target="_blank" rel="noopener">GeckoTerminal</a> · chart <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView</a>`;
+  } catch (e) {
+    console.warn("chart", e);
+    cv.candles.setData([]); cv.vol.setData([]); cv.key = key; cv.at = Date.now(); cv.last = null;
+    note.textContent = `No ${want} price history for this pair yet (${e.message === "no candles" ? "too new or not tracked" : "history service busy, retrying in 30 s"}).`;
+  } finally { cv.busy = false; }
+  if (tf !== want || selected !== m) drawChart();
+}
+
 function renderDetail() {
   const m = selected, p = pairs[m], box = $("detail");
   if (!box) return;
-  if (!p) { box.innerHTML = ""; return; }
-  const h = hist[m] || [], s = tokenScore(p, auths[m]), a = auths[m], ch = p.priceChange || {};
-  const ps = h.map((x) => x.p), lo = Math.min(...ps), hi = Math.max(...ps);
-  const pts = h.map((x, i) => `${(i / Math.max(1, h.length - 1)) * 600},${hi > lo ? 150 - ((x.p - lo) / (hi - lo)) * 140 : 80}`).join(" ");
+  box.hidden = !p;
+  if (!p) return;
+  const s = tokenScore(p, auths[m]), a = auths[m], ch = p.priceChange || {};
   const t = p.txns?.h24 || {};
-  box.innerHTML = `<div class="section-head" style="margin-top:0"><h2>$${esc(p.baseToken.symbol)} live</h2><span class="num">${usd.format(+p.priceUsd)}</span></div>
-    <div class="row mono" style="font-size:.8rem">${["m5", "h1", "h6", "h24"].map((k) => `<span class="pill">${k} <b class="${cls(ch[k])}">${signed(ch[k], 1)}</b></span>`).join("")}</div>
-    ${h.length > 1 ? `<svg class="chart" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="Price since you opened the app"><polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
-      <div class="muted mono">Since you opened the app (${h.length} ticks, every 10 s) · Low ${usd.format(lo)} · High ${usd.format(hi)}</div>`
-      : `<p class="muted">The price line starts after the next refresh (every 10 s).</p>`}
+  document.querySelectorAll("[data-tf]").forEach((b) => (b.onclick = () => { tf = b.dataset.tf; store.set("op.tf", tf); document.querySelectorAll("[data-tf]").forEach((x) => x.setAttribute("aria-pressed", x === b)); drawChart(); }));
+  $("dhead").innerHTML = `<div class="section-head" style="margin-top:0"><h2>$${esc(p.baseToken.symbol)} live</h2><span class="num">${usd.format(+p.priceUsd)}</span></div>
+    <div class="row mono" style="font-size:.8rem">${["m5", "h1", "h6", "h24"].map((k) => `<span class="pill">${k} <b class="${cls(ch[k])}">${signed(ch[k], 1)}</b></span>`).join("")}</div>`;
+  drawChart();
+  $("dbody").innerHTML = `
     <div class="muted mono">24h volume ${bigf(p.volume?.h24)} · ${t.buys ?? "—"} buys / ${t.sells ?? "—"} sells · Pair opened ${p.pairCreatedAt ? new Date(p.pairCreatedAt).toLocaleDateString() : "—"}</div>
     <h3 style="margin-top:12px">1–100 check: ${s.score}/100${s.complete ? "" : " (incomplete)"}</h3>
     <ul class="check">${s.parts.map((x) => `<li><span>${esc(x.label)}</span><b class="mono">${x.pts == null ? "not checked yet" : `${x.pts}/${x.max}`}</b></li>`).join("")}
@@ -591,6 +650,7 @@ $("theme").onclick = () => {
   const light = document.documentElement.dataset.theme !== "light";
   light ? (document.documentElement.dataset.theme = "light") : delete document.documentElement.dataset.theme;
   try { localStorage.setItem("op.theme", light ? "light" : "dark"); } catch {}
+  renderLive(); // redraws the chart in the new colours
 };
 route();
 tick(true);
