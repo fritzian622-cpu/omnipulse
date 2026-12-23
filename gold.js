@@ -54,7 +54,8 @@ function goldClose(a, id, bid, ask, reason = "Closed by you", now = Date.now()) 
   const [p] = a.pos.splice(i, 1), close = p.side === "buy" ? bid : ask, profit = goldProfit(p, bid, ask);
   a.balance = r2(a.balance + profit);
   const h = { ...p, close, profit, closed: now, reason };
-  keep(a.hist, h);
+  keep(a.hist, h, Infinity); // every closed trade is kept, win or loss
+  if (a.hist[200]) delete a.hist[200].evidence; // keep storage small: the "why it entered" notes stay on the latest 200
   return h;
 }
 

@@ -15,7 +15,7 @@ const shown = () => (view === "bot" ? botLive || bot?.acct || newGoldAccount() :
 const phoneOnly = () => { if (view !== "bot") return false; toast("This is the 24/7 bot's account: it trades by itself. Switch to 📱 Phone demo to trade by hand."); return true; };
 let acct = load(), bid = 0, ask = 0, prevBid = 0, lastQuote = 0, tf = localStorage.getItem("op.gold.tf") || "H1", histTab = "pos";
 function load() { try { const a = JSON.parse(localStorage.getItem(KEY)); if (a && a.pos) return a; } catch {} return newGoldAccount(100); }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(acct)); } catch {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(acct)); } catch { toast("⚠️ Could not save on this phone (storage full). Download your trades from History → CSV."); } }
 function log(msg) { acct.journal.unshift({ t: Date.now(), msg }); acct.journal.length = Math.min(acct.journal.length, 300); }
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = "none"), 3500); }
 async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }
@@ -81,9 +81,11 @@ function renderHistory() {
   document.querySelectorAll("[data-h]").forEach((b) => b.setAttribute("aria-selected", b.dataset.h === histTab));
   let rows = "", total = "";
   if (histTab === "pos") {
-    const sum = acct.hist.reduce((s, h) => s + h.profit, 0);
-    total = `<div class="totals">Profit: <b class="num ${sum >= 0 ? "pos" : "neg"}">${money(sum)}</b> · Deposit: <b class="num">${money(acct.start)}</b> · Balance: <b class="num">${money(acct.balance)}</b></div>`;
-    rows = acct.hist.map((h) => `<div class="row"><span class="t">XAUUSD, <em class="${h.side === "buy" ? "up" : "down"}">${h.side} ${h.lots.toFixed(2)}</em></span><span class="r num ${h.profit >= 0 ? "pos" : "neg"}">${money(h.profit)}</span>
+    const sum = acct.hist.reduce((s, h) => s + h.profit, 0), n = acct.hist.length, won = acct.hist.filter((h) => h.profit > 0).length, lost = acct.hist.filter((h) => h.profit < 0).length;
+    total = `<div class="totals">Profit: <b class="num ${sum >= 0 ? "pos" : "neg"}">${money(sum)}</b> · Deposit: <b class="num">${money(acct.start)}</b> · Balance: <b class="num">${money(acct.balance)}</b><br>
+      Trades: <b class="num">${n}</b> · Won <b class="num pos">${won}</b> · Lost <b class="num neg">${lost}</b> · Even <b class="num">${n - won - lost}</b>${n ? ` · Win rate <b class="num">${Math.round((won / n) * 100)}%</b>` : ""}
+      ${n ? `<br><button type="button" id="h-csv" class="chip">⬇ Download all ${n} trades (CSV)</button>${n > 300 ? ` Showing the latest 300.` : ""}` : ""}</div>`;
+    rows = acct.hist.slice(0, 300).map((h) => `<div class="row"><span class="t">XAUUSD, <em class="${h.side === "buy" ? "up" : "down"}">${h.side} ${h.lots.toFixed(2)}</em></span><span class="r num ${h.profit >= 0 ? "pos" : "neg"}">${money(h.profit)}</span>
       <span class="m num">${h.auto ? "🤖 auto · " : ""}${px(h.open)} → ${px(h.close)} · ${esc(h.reason)}<br>${when(h.t)} → ${when(h.closed)} · #${h.id}</span>
       ${h.evidence ? `<details class="m"><summary>Why it entered</summary><ul class="ev">${h.evidence.map((e) => `<li>✅ ${esc(e)}</li>`).join("")}</ul></details>` : ""}</div>`).join("");
   } else if (histTab === "ord") {
@@ -96,6 +98,16 @@ function renderHistory() {
       <span class="m num">${d.lots.toFixed(2)} at ${px(d.price)} · ${when(d.t)} · position #${d.id}</span></div>`).join("");
   }
   $("hist").innerHTML = total + (rows || `<div class="empty"><span aria-hidden="true">📥</span>Empty history</div>`);
+  if ($("h-csv")) $("h-csv").onclick = () => downloadCsv(acct);
+}
+function downloadCsv(A) { // every closed trade, oldest first
+  const iso = (t) => new Date(t).toISOString(), cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["#", "side", "lots", "open time", "open price", "close time", "close price", "stop loss", "take profit", "profit", "result", "reason", "by"].join(","),
+    ...[...A.hist].reverse().map((h) => [h.id, h.side, h.lots, iso(h.t), h.open, iso(h.closed), h.close, h.sl ?? "", h.tp ?? "", h.profit, h.profit > 0 ? "win" : h.profit < 0 ? "loss" : "even", h.reason, h.auto ? "auto" : h.from].map(cell).join(","))];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+  a.download = `gold-${view === "bot" ? "bot" : "demo"}-trades-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 document.querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => { histTab = b.dataset.h; renderHistory(); }));
 

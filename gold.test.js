@@ -141,5 +141,9 @@ assert.deepStrictEqual([a.hist[0].reason, a.hist[0].close], ["Stop loss", 2990])
   const out = await g.goldMinutes(get, "X", "S", -60, 2500 * 60 * 1000);
   assert.strictEqual(urls.length, 3);
   assert.deepStrictEqual([out.length, out[0].time, out.at(-1).time], [2500, 0, 2499 * 60]);
+  // every closed trade is kept (no 200 cap); notes trimmed on old ones
+a = g.newGoldAccount(100);
+for (let i = 0; i < 250; i++) { g.goldOpen(a, { side: i % 2 ? "buy" : "sell", lots: 0.01, meta: { evidence: ["x"] } }, 3000, 3000); g.goldClose(a, a.pos[0].id, 3001, 3001); }
+assert.deepStrictEqual([a.hist.length, a.hist.filter((h) => h.evidence).length, a.hist.at(-1).id], [250, 200, 1]);
   console.log("gold ok");
 })();
