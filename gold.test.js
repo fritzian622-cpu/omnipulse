@@ -62,24 +62,59 @@ assert.deepStrictEqual([a.ordHist[0].state, a.ordHist[0].fill], ["Filled", 3005]
 // indicators on known series
 assert.ok(Math.abs(g.ema([1, 2, 3, 4, 5], 5) - 3) < 1e-9);
 assert.strictEqual(g.rsi(Array.from({ length: 30 }, (_, i) => i)), 100); // only gains
-// auto signal: steady uptrend with small pullbacks -> buy, all checks pass, SL/TP from ATR, size from risk
-const T0 = 1e9, now = Date.now();
+// agent: clean uptrend -> buy LIMIT below the price, S/L and T/P from ATR, size from 1% risk; one plan at a time
+const T0 = 1e9, now = Date.now(), cfg = { ...g.GOLD_AUTO };
 const mk = (n, f) => Array.from({ length: n }, (_, i) => { const base = 3000 + i * 0.5 + f(i); return { time: T0 + i * 3600, open: base - 0.6, high: base + 1, low: base - 1.2, close: base }; });
-let bars = mk(260, (i) => (i % 3 === 0 ? -2 : 0)); // zig-zag so RSI stays below 70
+let bars = mk(260, (i) => (i % 3 === 0 ? -2 : 0));
 a = g.newGoldAccount(100);
-let sig = g.goldSignal(a, bars, g.GOLD_AUTO, 3130, 3130.2, now, now);
-assert.strictEqual(sig.side, "buy");
+let sig = g.goldAgent(a, bars, cfg, 3130, 3130.2, now, now);
 assert.ok(sig.ok, JSON.stringify(sig.checks.filter((c) => !c.pass)));
-assert.ok(sig.sl < 3130.2 && sig.tp > 3130.2);
-const risk = (3130.2 - sig.sl) * sig.lots * 100;
+let o = a.orders[0];
+assert.strictEqual(o.type, "buyLimit");
+assert.ok(o.price < 3130.2 && o.sl < o.price && o.tp > o.price && Math.abs((o.tp - o.price) / (o.price - o.sl) - 2) < 0.01, JSON.stringify(o));
+const risk = (o.price - o.sl) * o.lots * 100;
 assert.ok(risk <= 100 && risk > 50, "risk about 1% of 10,000: " + risk);
-// any failed check blocks it
-assert.ok(!g.goldSignal(a, bars, g.GOLD_AUTO, 3130, 3131, now, now).ok); // spread 1.0 > 0.5
-assert.ok(!g.goldSignal(a, bars, g.GOLD_AUTO, 3130, 3130.2, now - 20e3, now).ok); // stale price
-assert.ok(!g.goldSignal(a, bars, g.GOLD_AUTO, 3130, 3130.2, now, now, bars.at(-1).time).ok); // same candle
-assert.ok(!g.goldSignal(a, bars.slice(0, 100), g.GOLD_AUTO, 3130, 3130.2, now, now).ok); // too little history
-a.hist.push({ closed: now, profit: -400 }); // daily loss limit 3% of 10,000 = 300
-assert.ok(!g.goldSignal(a, bars, g.GOLD_AUTO, 3130, 3130.2, now, now).ok);
+assert.ok(!g.goldAgent(a, bars, cfg, 3130, 3130.2, now, now).ok); // already has an order
+assert.ok(!g.goldAgent(g.newGoldAccount(100), bars, cfg, 3130, 3131, now, now).ok); // spread
+assert.ok(!g.goldAgent(g.newGoldAccount(100), bars, cfg, 3130, 3130.2, now - 20e3, now).ok); // stale price
+assert.ok(!g.goldAgent(g.newGoldAccount(100), bars.slice(0, 100), cfg, 3130, 3130.2, now, now).ok); // short history
+let b = g.newGoldAccount(100); b.hist.push({ closed: now, profit: -400 });
+assert.ok(!g.goldAgent(b, bars, cfg, 3130, 3130.2, now, now).ok); // daily loss limit
+// cancels its order when the target is reached without a fill, or after cfg.expiry candles
+sig = g.goldAgent(a, bars, cfg, o.tp + 1, o.tp + 1.2, now, now);
+assert.deepStrictEqual([a.orders.length, a.ordHist[0].state], [0, "Cancelled"]);
+b = g.newGoldAccount(100); g.goldAgent(b, bars, cfg, 3130, 3130.2, now, now);
+const later = [...bars, ...mk(272, (i) => (i % 3 === 0 ? -2 : 0)).slice(260)];
+const ex = g.goldAgent(b, later, cfg, b.orders[0].price + 1, b.orders[0].price + 1.2, now, now);
+assert.ok(ex.ev[0].includes("no pullback within 12 candles"), ex.ev.join());
+
+// protection: at 1× risk in profit the stop goes to entry, at 2× it locks 1× risk; only tightens; manual trades untouched
+a = g.newGoldAccount(100);
+g.goldOpen(a, { side: "sell", lots: 0.1, sl: 3010, tp: 2970, meta: { auto: true, r: 10 } }, 3000, 3000);
+g.goldOpen(a, { side: "sell", lots: 0.1, sl: 3010, tp: 2970 }, 3000, 3000);
+g.goldStep(a, 2995, 2995);
+assert.deepStrictEqual(a.pos.map((p) => p.sl), [3010, 3010]);
+g.goldStep(a, 2990, 2990);
+assert.deepStrictEqual(a.pos.map((p) => p.sl), [3000, 3010]);
+g.goldStep(a, 2979, 2979);
+assert.strictEqual(a.pos[0].sl, 2990);
+g.goldStep(a, 2985, 2985);
+assert.strictEqual(a.pos[0].sl, 2990); // never loosens
+g.goldStep(a, 2990, 2990);
+assert.deepStrictEqual([a.hist[0].reason, a.hist[0].profit], ["Stop loss", 100]); // locked-in profit
+
+// replay fills a limit order at its exact price; a fill-minute that also touched the stop counts as a loss
+a = g.newGoldAccount(100);
+g.goldPlace(a, { type: "sellLimit", lots: 0.1, price: 3010, sl: 3020, tp: 2990, meta: { auto: true, r: 10 } }, 3000, 3000, 0);
+const m = (n, low, high) => ({ time: n * 60, open: 3000, high, low, close: 3000 });
+g.goldReplay(a, [m(1, 2999, 3005), m(2, 3004, 3011)], 0);
+assert.deepStrictEqual([a.pos[0].open, a.pos[0].sl, a.ordHist[0].state], [3010, 3020, "Filled"]);
+g.goldReplay(a, [m(3, 2999, 3009), m(4, 2985, 3005)], 2 * 60);
+assert.deepStrictEqual([a.hist[0].reason, a.hist[0].close, a.balance], ["Take profit", 2990, 10200]);
+a = g.newGoldAccount(100);
+g.goldPlace(a, { type: "sellLimit", lots: 0.1, price: 3010, sl: 3020, tp: 2990 }, 3000, 3000, 0);
+g.goldReplay(a, [m(1, 3000, 3025)], 0);
+assert.deepStrictEqual([a.hist[0].reason, a.hist[0].profit], ["Stop loss", -100]);
 
 // bot replay: S/L or T/P touched by a 1-minute candle closes at that level; both touched -> stop loss
 a = g.newGoldAccount(100);

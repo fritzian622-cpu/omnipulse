@@ -235,12 +235,24 @@ function chartLines() { // entry, S/L and T/P lines for open positions and pendi
   const acct = shown();
   for (const p of acct.pos) { const pl = goldProfit(p, bid, ask); add(p.open, p.side === "buy" ? "#3B82F6" : "#EF5350", `#${p.id} ${p.side} ${p.lots} · ${pl >= 0 ? "+" : ""}${money(pl)}`, 0); add(p.sl, "#EF5350", `#${p.id} S/L`); add(p.tp, "#22C55E", `#${p.id} T/P`); }
   for (const o of acct.orders) add(o.price, "#E6A700", `#${o.id} ${PENDING[o.type].toLowerCase()} ${o.lots}`);
+  // arrows where trades opened (▲ buy / ▼ sell) and closed (●), on the candle of that minute
+  const sec = TF_SEC[tf], at = (t) => Math.floor(t / 1000 / sec) * sec + TZ, mk = [];
+  if (sec) {
+    for (const p of [...acct.pos, ...acct.hist.slice(0, 50)]) {
+      const up = p.side === "buy";
+      mk.push({ time: at(p.t), position: up ? "belowBar" : "aboveBar", color: up ? "#3B82F6" : "#EF5350", shape: up ? "arrowUp" : "arrowDown", text: `#${p.id} ${p.side} ${px(p.open)}` });
+      if (p.closed) mk.push({ time: at(p.closed), position: up ? "aboveBar" : "belowBar", color: p.profit >= 0 ? "#22C55E" : "#EF5350", shape: "circle", text: `#${p.id} ${p.profit >= 0 ? "+" : ""}${money(p.profit)}` });
+    }
+  }
+  ch.series.setMarkers(mk.sort((x, y) => x.time - y.time));
 }
 
 
-/* ---------- auto trade: opens only when every check in goldSignal passes; S/L and T/P set on every trade ---------- */
+/* ---------- auto trade: goldAgent places limit orders on pullbacks; S/L and T/P on every trade, stop to break-even at 1× risk ---------- */
 const AUTO_TFS = ["M15", "H1", "H4"];
-let autoCfg = { ...GOLD_AUTO, ...JSON.parse(localStorage.getItem("op.gold.auto") || "{}") }, autoBars = [], autoAt = 0, autoTf = "", lastSig = null;
+const savedAuto = JSON.parse(localStorage.getItem("op.gold.auto") || "{}");
+if (!("expiry" in savedAuto)) delete savedAuto.tf; // settings saved before the agent: move to its tested timeframe
+let autoCfg = { ...GOLD_AUTO, ...savedAuto }, autoBars = [], autoAt = 0, autoTf = "", lastSig = null;
 const saveAuto = () => localStorage.setItem("op.gold.auto", JSON.stringify(autoCfg));
 async function autoCandles() {
   const want = autoCfg.tf;
@@ -253,19 +265,13 @@ async function autoCandles() {
 }
 function runAuto() {
   if (autoTf !== autoCfg.tf || Date.now() - autoAt > 30e3) { autoCandles(); if (autoTf !== autoCfg.tf) return; }
-  lastSig = goldSignal(acct, autoBars, autoCfg, bid, ask, lastQuote, Date.now(), acct.autoBar);
-  if (!lastSig.ok) return;
-  const { side, lots, sl, tp, checks } = lastSig, err = goldOpen(acct, { side, lots, sl, tp }, bid, ask, Date.now(), "🤖 Auto");
-  acct.autoBar = autoBars.at(-1).time; // one entry per candle even if the open failed
-  if (err) { log(`🤖 Auto ${side} skipped: ${err}`); save(); return; }
-  const p = acct.pos.at(-1);
-  p.auto = true; p.evidence = checks.map((c) => `${c.label}: ${c.detail}`);
-  log(`🤖 Auto ${side} ${lots.toFixed(2)} at ${px(p.open)} · S/L ${px(sl)} · T/P ${px(tp)} (#${p.id}) — all ${checks.length} checks passed`);
-  save(); toast(`🤖 Auto ${side.toUpperCase()} ${lots.toFixed(2)} at ${px(p.open)}`); chartLines();
+  lastSig = goldAgent(acct, autoBars, autoCfg, bid, ask, lastQuote, Date.now());
+  if (!lastSig.ev.length) return;
+  lastSig.ev.forEach((e) => log("🤖 Auto " + e)); save(); toast("🤖 " + lastSig.ev.at(-1)); chartLines();
 }
 const checksHtml = () => !autoCfg.on ? `<p class="info">Turn it on to see the live checks.</p>` : !lastSig ? `<p class="info">Loading ${autoCfg.tf} candles…</p>` :
   `<ul class="ev">${lastSig.checks.map((c) => `<li>${c.pass ? "✅" : "❌"} ${esc(c.label)} <span class="num">· ${esc(c.detail)}</span></li>`).join("")}</ul>
-   ${lastSig.ok ? "" : `<p class="info">No trade until every line is ✅. ${lastSig.sl ? `If it traded now: ${lastSig.side} ${lastSig.lots.toFixed(2)} lots, S/L ${px(lastSig.sl)}, T/P ${px(lastSig.tp)}.` : ""}</p>`}`;
+   ${lastSig.ok ? "" : `<p class="info">No order until every line is ✅. ${lastSig.sl ? `If it planned now: ${lastSig.side} limit ${lastSig.lots.toFixed(2)} lots at ${px(lastSig.entry)}, S/L ${px(lastSig.sl)}, T/P ${px(lastSig.tp)}.` : ""}</p>`}`;
 const AUTO_FIELDS = [["risk", "Risk per trade (% of equity)", 0.1, 10, 0.1], ["slAtr", "Stop loss (× ATR)", 0.5, 10, 0.1], ["tpAtr", "Take profit (× ATR)", 0.5, 20, 0.1],
   ["maxSpread", "Max spread ($)", 0.01, 5, 0.01], ["dailyLoss", "Daily loss limit (% of deposit)", 0.5, 50, 0.5], ["maxPos", "Max open auto trades", 1, 5, 1]];
 function autoSheet() {
@@ -273,7 +279,7 @@ function autoSheet() {
     <button type="button" class="wide" id="a-tog" style="background:${autoCfg.on ? "var(--sell)" : "var(--accent)"};color:${autoCfg.on ? "#fff" : "#001b18"}">${autoCfg.on ? "⏸ Stop auto trade" : "▶ Start auto trade"}</button>
     <label>Timeframe<select id="a-tf">${AUTO_TFS.map((t) => `<option ${t === autoCfg.tf ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <div class="two">${AUTO_FIELDS.map(([k, l, mn, mx, st]) => `<label>${l}<input id="a-${k}" class="num" type="number" inputmode="decimal" min="${mn}" max="${mx}" step="${st}" value="${autoCfg[k]}"></label>`).join("")}</div>
-    <p class="info">Trend-following: buys in an uptrend (50-EMA over 200-EMA), sells in a downtrend, only after a pullback is over (price back past the 20-EMA, RSI not stretched, last candle in the trade's direction). Every trade gets a stop loss and take profit from the ATR, sized so hitting the stop loses your risk %. This one runs only while this page is open; for trading with your phone off, see the 🤖 24/7 bot account on the Trade screen.</p>
+    <p class="info">Trend-following agent: only in a clean trend (20, 50 and 200 EMA lined up) it places a limit order on the pullback zone, so it fills at that exact price or not at all, and cancels it if the trend flips, the move happens without it, or ${autoCfg.expiry} candles pass. Every trade has a stop loss (1.5× ATR) and take profit (3× ATR), sized so the stop loses your risk %. At 1× risk in profit the stop moves to the entry, so the trade can no longer lose; at 2× it locks in profit. Tested on 300 days of real gold: H4 made +7% (22 wins, 34 losses, 19 break-even, worst dip 4.5%); M15 and H1 lost money. No strategy wins every trade. This one runs only while this page is open; for trading with your phone off, see the 🤖 24/7 bot account on the Trade screen.</p>
     <div id="auto-live">${checksHtml()}</div>
     <button class="wide" style="background:#2a2f36;color:var(--text)">Close</button>`, () => {
     $("a-tog").onclick = () => { autoCfg.on = !autoCfg.on; saveAuto(); log(`🤖 Auto trade ${autoCfg.on ? "started" : "stopped"} (${autoCfg.tf}, risk ${autoCfg.risk}%)`); save(); if (autoCfg.on) runAuto(); autoSheet(); render(); };

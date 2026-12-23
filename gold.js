@@ -26,17 +26,17 @@ function checkTicket(side, lots, entry, sl, tp) {
   return "";
 }
 
-function goldOpen(a, { side, lots, sl, tp }, bid, ask, now = Date.now(), from) {
+function goldOpen(a, { side, lots, sl, tp, meta }, bid, ask, now = Date.now(), from) {
   const open = side === "buy" ? ask : bid;
   const err = checkTicket(side, lots, open, sl, tp);
   if (err) return err;
   const need = goldMargin(lots, open, a.lev), st = goldStats(a, bid, ask);
   if (need > st.free) return `Not enough free margin: needs ${need.toFixed(2)}, free ${st.free.toFixed(2)}.`;
-  a.pos.push({ id: a.next++, side, lots, open, sl: sl || null, tp: tp || null, t: now, from: from || "Market" });
+  a.pos.push({ id: a.next++, side, lots, open, sl: sl || null, tp: tp || null, t: now, from: from || "Market", ...meta });
   return "";
 }
 
-function goldPlace(a, { type, lots, price, sl, tp }, bid, ask, now = Date.now()) {
+function goldPlace(a, { type, lots, price, sl, tp, meta, until }, bid, ask, now = Date.now()) {
   const side = type.startsWith("buy") ? "buy" : "sell", ref = side === "buy" ? ask : bid;
   if (!PENDING[type]) return "Unknown order type.";
   if (!(price > 0)) return "Enter the order price.";
@@ -44,7 +44,7 @@ function goldPlace(a, { type, lots, price, sl, tp }, bid, ask, now = Date.now())
   if (!ok) return `${PENDING[type]} price must be ${type === "buyLimit" || type === "sellStop" ? "below" : "above"} the current ${side === "buy" ? "ask" : "bid"} ${ref.toFixed(2)}.`;
   const err = checkTicket(side, lots, price, sl, tp);
   if (err) return err;
-  a.orders.push({ id: a.next++, type, lots, price, sl: sl || null, tp: tp || null, t: now });
+  a.orders.push({ id: a.next++, type, lots, price, sl: sl || null, tp: tp || null, t: now, ...(meta && { meta, until }) });
   return "";
 }
 
@@ -87,7 +87,7 @@ function goldStep(a, bid, ask, now = Date.now()) {
     const side = o.type.startsWith("buy") ? "buy" : "sell", entry = side === "buy" ? ask : bid;
     // a gap past SL/TP can make them invalid at the fill price: drop the bad level rather than refuse the fill
     const sl = o.sl && (side === "buy" ? o.sl < entry : o.sl > entry) ? o.sl : null, tp = o.tp && (side === "buy" ? o.tp > entry : o.tp < entry) ? o.tp : null;
-    const err = goldOpen(a, { side, lots: o.lots, sl, tp }, bid, ask, now, PENDING[o.type]);
+    const err = goldOpen(a, { side, lots: o.lots, sl, tp, meta: o.meta }, bid, ask, now, PENDING[o.type]);
     keep(a.ordHist, { ...o, state: err ? "Rejected" : "Filled", fill: err ? null : entry, done: now });
     ev.push(err ? `${PENDING[o.type]} #${o.id} cancelled: ${err}` : `${PENDING[o.type]} #${o.id} filled at ${entry.toFixed(2)}`);
   }
@@ -96,6 +96,7 @@ function goldStep(a, bid, ask, now = Date.now()) {
     const sl = p.sl && (p.side === "buy" ? px <= p.sl : px >= p.sl), tp = p.tp && (p.side === "buy" ? px >= p.tp : px <= p.tp);
     if (sl || tp) { const h = goldClose(a, p.id, bid, ask, sl ? "Stop loss" : "Take profit", now); ev.push(`#${p.id} ${h.reason}: ${h.profit >= 0 ? "+" : ""}${h.profit.toFixed(2)}`); }
   }
+  ev.push(...goldProtect(a, bid, ask));
   for (let st = goldStats(a, bid, ask); st.level != null && st.level < GOLD.stopOut; st = goldStats(a, bid, ask)) {
     const worst = a.pos.reduce((w, p) => (goldProfit(p, bid, ask) < goldProfit(w, bid, ask) ? p : w));
     const h = goldClose(a, worst.id, bid, ask, `Stop out (margin level ${st.level}%)`, now);
@@ -106,7 +107,7 @@ function goldStep(a, bid, ask, now = Date.now()) {
 
 
 /* ---------- auto trade: evidence checks on closed candles ---------- */
-const GOLD_AUTO = { on: false, tf: "H1", risk: 1, slAtr: 1.5, tpAtr: 3, maxSpread: 0.5, dailyLoss: 3, maxPos: 1 };
+const GOLD_AUTO = { on: false, tf: "H4", risk: 1, slAtr: 1.5, tpAtr: 3, maxSpread: 0.5, dailyLoss: 3, maxPos: 1, expiry: 12 };
 function ema(vals, n) { const k = 2 / (n + 1); let e = vals.slice(0, n).reduce((s, v) => s + v, 0) / n; for (let i = n; i < vals.length; i++) e = vals[i] * k + e * (1 - k); return e; }
 function rsi(closes, n = 14) { // Wilder's RSI
   let g = 0, l = 0;
@@ -123,47 +124,86 @@ function atr(bars, n = 14) {
 }
 const today = (t) => new Date(t).toDateString();
 
-// bars: CLOSED candles, oldest first ({open,high,low,close}). Returns {side, ok, checks, sl, tp, lots}.
-function goldSignal(a, bars, cfg, bid, ask, quoteAt, now = Date.now(), lastEntryBar = null) {
-  const checks = [], add = (label, pass, detail) => checks.push({ label, pass: !!pass, detail });
-  if (bars.length < 210) { add("Enough price history (210 candles)", false, `${bars.length} candles`); return { side: null, ok: false, checks }; }
+// Agent trades only: once a trade is 1× its risk in profit the stop moves to the entry (it can no longer lose),
+// at 2× it locks in 1× risk. Stops only ever tighten. buyPx/sellPx = best price reached for buys/sells.
+function goldProtect(a, buyPx, sellPx, before = Infinity) {
+  const ev = [];
+  for (const p of a.pos) {
+    if (!p.r || p.t >= before) continue; // replay: not in the minute it filled (the extreme may have come first)
+    const up = p.side === "buy", gain = up ? buyPx - p.open : p.open - sellPx, lock = gain >= 2 * p.r ? p.r : gain >= p.r ? 0 : null;
+    if (lock == null) continue;
+    const sl = r2(up ? p.open + lock : p.open - lock);
+    if (p.sl != null && (up ? sl <= p.sl : sl >= p.sl)) continue;
+    p.sl = sl;
+    ev.push(`#${p.id} stop moved to ${sl.toFixed(2)} (${lock ? "locks in profit" : "break-even: this trade can no longer lose"})`);
+  }
+  return ev;
+}
+
+// The auto-trade agent. bars: CLOSED candles, oldest first. Only in a clean trend (20 > 50 > 200 EMA, or the reverse) it
+// places a LIMIT order on the pullback zone (20-EMA, at least ½ ATR from the price), so it fills at that exact price or not
+// at all. Stop 1.5× ATR past the entry, target 3× ATR (2:1). It cancels its order when the trend flips, the move happened
+// without a pullback, or the order is older than cfg.expiry candles. Returns {side, ok, checks, entry, sl, tp, lots, ev}.
+function goldAgent(a, bars, cfg, bid, ask, quoteAt, now = Date.now()) {
+  const checks = [], ev = [], add = (label, pass, detail) => checks.push({ label, pass: !!pass, detail }), f2 = (x) => x.toFixed(2);
+  if (bars.length < 210) { add("Enough price history (210 candles)", false, `${bars.length} candles`); return { side: null, ok: false, checks, ev }; }
   const c = bars.map((b) => b.close), last = bars.at(-1), e20 = ema(c, 20), e50 = ema(c, 50), e200 = ema(c, 200), r = rsi(c), vol = atr(bars);
-  const side = e50 > e200 ? "buy" : "sell", up = side === "buy", entry = up ? ask : bid;
-  const f2 = (x) => x.toFixed(2);
+  const up = e50 > e200, side = up ? "buy" : "sell", type = up ? "buyLimit" : "sellLimit";
+  for (const o of a.orders.filter((x) => x.meta && x.meta.auto)) {
+    const why = o.type !== type ? "trend flipped" : (up ? bid >= o.tp : ask <= o.tp) ? "price reached the target without a pullback" : last.time >= o.until ? `no pullback within ${cfg.expiry} candles` : "";
+    if (why && goldCancel(a, o.id, now)) ev.push(`${PENDING[o.type]} #${o.id} cancelled: ${why}`);
+  }
   add("Fresh price (under 10 s old)", now - quoteAt < 10e3, `${Math.round((now - quoteAt) / 1000)} s old`);
-  add(`Trend: 50-EMA ${up ? "above" : "below"} 200-EMA`, true, `${f2(e50)} vs ${f2(e200)} → ${up ? "uptrend, looking to buy" : "downtrend, looking to sell"}`);
-  add(`Price ${up ? "above" : "below"} 20-EMA`, up ? last.close > e20 : last.close < e20, `close ${f2(last.close)}, 20-EMA ${f2(e20)}`);
-  add(`RSI(14) ${up ? "50–70" : "30–50"} (momentum, not stretched)`, up ? r >= 50 && r <= 70 : r >= 30 && r <= 50, f2(r));
-  add(`Last candle closed ${up ? "up" : "down"}`, up ? last.close > last.open : last.close < last.open, `${f2(last.open)} → ${f2(last.close)}`);
+  add(`Clean ${up ? "uptrend: 20 > 50 > 200" : "downtrend: 20 < 50 < 200"} EMA`, up ? e20 > e50 && e50 > e200 : e20 < e50 && e50 < e200, `${f2(e20)} / ${f2(e50)} / ${f2(e200)}`);
+  add(`RSI(14) ${up ? "≤ 70 (not overbought)" : "≥ 30 (not oversold)"}`, up ? r <= 70 : r >= 30, f2(r));
   add(`Spread ≤ ${cfg.maxSpread}`, ask - bid <= cfg.maxSpread, f2(ask - bid));
   const lossToday = a.hist.filter((h) => today(h.closed) === today(now)).reduce((s, h) => s + h.profit, 0), limit = (a.start * cfg.dailyLoss) / 100;
   add(`Daily loss under ${cfg.dailyLoss}%`, lossToday > -limit, `today ${lossToday.toFixed(2)} (limit -${limit.toFixed(2)})`);
-  const open = a.pos.filter((p) => p.auto).length;
-  add(`Open auto trades < ${cfg.maxPos}`, open < cfg.maxPos, `${open} open`);
-  add("One entry per candle", lastEntryBar !== last.time, lastEntryBar === last.time ? "already traded this candle" : "free");
-  const dist = vol * cfg.slAtr, sl = r2(up ? entry - dist : entry + dist), tp = r2(up ? entry + vol * cfg.tpAtr : entry - vol * cfg.tpAtr);
-  const eq = goldStats(a, bid, ask).equity, lots = Math.floor(((eq * cfg.risk) / 100 / (dist * GOLD.contract)) * 100) / 100;
-  add(`Size for ${cfg.risk}% risk ≥ 0.01 lot`, lots >= GOLD.minLot, `${lots.toFixed(2)} lots (S/L ${f2(dist)} away = ${cfg.slAtr}× ATR ${f2(vol)})`);
-  return { side, ok: checks.every((x) => x.pass), checks, sl, tp, lots: Math.min(lots, GOLD.maxLot), entry };
+  const busy = a.pos.filter((p) => p.auto).length + a.orders.filter((o) => o.meta && o.meta.auto).length;
+  add(`Agent trades + orders < ${cfg.maxPos}`, busy < cfg.maxPos, `${busy} now`);
+  add("One plan per candle", a.autoBar !== last.time, a.autoBar === last.time ? "already planned this candle" : "free");
+  const entry = r2(up ? Math.min(e20, ask - vol / 2) : Math.max(e20, bid + vol / 2)), dist = vol * cfg.slAtr;
+  const sl = r2(up ? entry - dist : entry + dist), tp = r2(up ? entry + vol * cfg.tpAtr : entry - vol * cfg.tpAtr);
+  const eq = goldStats(a, bid, ask).equity, lots = Math.min(GOLD.maxLot, Math.floor(((eq * cfg.risk) / 100 / (dist * GOLD.contract)) * 100) / 100);
+  add(`Size for ${cfg.risk}% risk ≥ 0.01 lot`, lots >= GOLD.minLot, `${lots.toFixed(2)} lots (S/L ${f2(dist)} = ${cfg.slAtr}× ATR ${f2(vol)})`);
+  const ok = checks.every((x) => x.pass);
+  if (ok) {
+    a.autoBar = last.time;
+    const evidence = checks.map((x) => `${x.label}: ${x.detail}`), until = last.time + (last.time - bars.at(-2).time) * cfg.expiry;
+    const err = goldPlace(a, { type, lots, price: entry, sl, tp, meta: { auto: true, r: r2(dist), evidence }, until }, bid, ask, now);
+    ev.push(err ? `${PENDING[type]} skipped: ${err}` : `${PENDING[type]} ${lots.toFixed(2)} at ${f2(entry)} · S/L ${f2(sl)} · T/P ${f2(tp)} (#${a.next - 1}), all ${checks.length} checks passed`);
+  }
+  return { side, ok, checks, entry, sl, tp, lots, ev };
 }
 
 
-// 24/7 bot: replay closed 1-minute candles since the last run and close at the S/L or T/P price a candle touched.
-// If one candle touched both, the stop loss is assumed first (the cautious reading of a candle).
+// 24/7 bot: replay closed 1-minute candles since the last run. Pending orders fill at their price, S/L and T/P close at
+// their level. Cautious reading of a candle: if it touched both S/L and T/P, the stop loss counts; a trade is checked for
+// its stop loss in the minute it filled but its target only from the next minute; stops tighten after the minute's checks.
 function goldReplay(a, candles, after) {
-  const ev = [];
+  const ev = [], hit = (p, c) => { const up = p.side === "buy"; return p.sl && (up ? c.low <= p.sl : c.high >= p.sl) ? "sl" : p.tp && (up ? c.high >= p.tp : c.low <= p.tp) ? "tp" : ""; };
+  const shut = (p, at, reason, t) => { const h = goldClose(a, p.id, at, at, reason, t); ev.push(`#${h.id} ${reason} at ${at.toFixed(2)}: ${h.profit >= 0 ? "+" : ""}${h.profit.toFixed(2)}`); };
   for (const c of candles) {
     if (c.time <= after) continue;
+    const end = (c.time + 60) * 1000;
     for (const p of [...a.pos]) {
-      if ((c.time + 60) * 1000 <= p.t) continue; // this minute ended before the trade opened
-      const up = p.side === "buy", sl = p.sl && (up ? c.low <= p.sl : c.high >= p.sl), tp = p.tp && (up ? c.high >= p.tp : c.low <= p.tp);
-      if (!sl && !tp) continue;
-      const at = sl ? p.sl : p.tp, h = goldClose(a, p.id, at, at, sl ? "Stop loss" : "Take profit", (c.time + 60) * 1000);
-      ev.push(`#${h.id} ${h.reason} at ${at.toFixed(2)}: ${h.profit >= 0 ? "+" : ""}${h.profit.toFixed(2)}`);
+      if (end <= p.t) continue; // this minute ended before the trade opened
+      const h = hit(p, c);
+      if (h) shut(p, h === "sl" ? p.sl : p.tp, h === "sl" ? "Stop loss" : "Take profit", end);
     }
+    for (const o of [...a.orders]) {
+      if (end <= o.t || !{ buyLimit: c.low <= o.price, buyStop: c.high >= o.price, sellLimit: c.high >= o.price, sellStop: c.low <= o.price }[o.type]) continue;
+      a.orders = a.orders.filter((x) => x !== o);
+      const err = goldOpen(a, { side: o.type.startsWith("buy") ? "buy" : "sell", lots: o.lots, sl: o.sl, tp: o.tp, meta: o.meta }, o.price, o.price, end, PENDING[o.type]);
+      keep(a.ordHist, { ...o, state: err ? "Rejected" : "Filled", fill: err ? null : o.price, done: end });
+      ev.push(err ? `${PENDING[o.type]} #${o.id} cancelled: ${err}` : `${PENDING[o.type]} #${o.id} filled at ${o.price.toFixed(2)}`);
+      const p = !err && a.pos.at(-1);
+      if (p && hit(p, c) === "sl") shut(p, p.sl, "Stop loss", end);
+    }
+    ev.push(...goldProtect(a, c.high, c.low, end));
     after = c.time;
   }
   return { ev, after };
 }
 
-if (typeof module !== "undefined") module.exports = { GOLD, PENDING, newGoldAccount, goldProfit, goldMargin, goldStats, checkTicket, goldOpen, goldPlace, goldClose, goldModify, goldCancel, goldStep, GOLD_AUTO, goldSignal, goldReplay, ema, rsi, atr };
+if (typeof module !== "undefined") module.exports = { GOLD, PENDING, newGoldAccount, goldProfit, goldMargin, goldStats, checkTicket, goldOpen, goldPlace, goldClose, goldModify, goldCancel, goldStep, GOLD_AUTO, goldAgent, goldProtect, goldReplay, ema, rsi, atr };
