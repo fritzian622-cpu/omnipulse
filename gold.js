@@ -1,0 +1,107 @@
+/* Gold demo trading engine: pure functions, no DOM, so node can test it (gold.test.js).
+   Standard gold CFD terms: 1 lot = 100 oz, margin = lots x 100 x price / leverage, stop-out at 50% margin level.
+   Buys open at the ask and close at the bid; sells open at the bid and close at the ask. */
+const GOLD = { contract: 100, start: 10000, stopOut: 50, minLot: 0.01, maxLot: 100 };
+const PENDING = { buyLimit: "Buy Limit", sellLimit: "Sell Limit", buyStop: "Buy Stop", sellStop: "Sell Stop" };
+
+const newGoldAccount = (lev = 100, start = GOLD.start) => ({ balance: start, start, lev, next: 1, pos: [], orders: [], hist: [], ordHist: [], journal: [] });
+const keep = (list, item, max = 200) => { list.unshift(item); list.length = Math.min(list.length, max); };
+const r2 = (x) => Math.round(x * 100) / 100;
+const goldProfit = (p, bid, ask) => r2((p.side === "buy" ? bid - p.open : p.open - ask) * p.lots * GOLD.contract);
+const goldMargin = (lots, price, lev) => r2((lots * GOLD.contract * price) / lev);
+
+function goldStats(a, bid, ask) {
+  const float = r2(a.pos.reduce((s, p) => s + goldProfit(p, bid, ask), 0));
+  const margin = r2(a.pos.reduce((s, p) => s + goldMargin(p.lots, p.open, a.lev), 0));
+  const equity = r2(a.balance + float);
+  return { balance: a.balance, float, equity, margin, free: r2(equity - margin), level: margin ? r2((equity / margin) * 100) : null };
+}
+
+// side "buy"|"sell", entry = the price it opens at. Returns an error message, or "" if valid.
+function checkTicket(side, lots, entry, sl, tp) {
+  if (!(lots >= GOLD.minLot && lots <= GOLD.maxLot) || Math.abs(lots * 100 - Math.round(lots * 100)) > 1e-9) return `Lots must be ${GOLD.minLot}–${GOLD.maxLot} in steps of 0.01.`;
+  if (!(entry > 0)) return "No live price yet.";
+  if (sl && (side === "buy" ? sl >= entry : sl <= entry)) return `Stop loss must be ${side === "buy" ? "below" : "above"} ${entry.toFixed(2)}.`;
+  if (tp && (side === "buy" ? tp <= entry : tp >= entry)) return `Take profit must be ${side === "buy" ? "above" : "below"} ${entry.toFixed(2)}.`;
+  return "";
+}
+
+function goldOpen(a, { side, lots, sl, tp }, bid, ask, now = Date.now(), from) {
+  const open = side === "buy" ? ask : bid;
+  const err = checkTicket(side, lots, open, sl, tp);
+  if (err) return err;
+  const need = goldMargin(lots, open, a.lev), st = goldStats(a, bid, ask);
+  if (need > st.free) return `Not enough free margin: needs ${need.toFixed(2)}, free ${st.free.toFixed(2)}.`;
+  a.pos.push({ id: a.next++, side, lots, open, sl: sl || null, tp: tp || null, t: now, from: from || "Market" });
+  return "";
+}
+
+function goldPlace(a, { type, lots, price, sl, tp }, bid, ask, now = Date.now()) {
+  const side = type.startsWith("buy") ? "buy" : "sell", ref = side === "buy" ? ask : bid;
+  if (!PENDING[type]) return "Unknown order type.";
+  if (!(price > 0)) return "Enter the order price.";
+  const ok = { buyLimit: price < ref, buyStop: price > ref, sellLimit: price > ref, sellStop: price < ref }[type];
+  if (!ok) return `${PENDING[type]} price must be ${type === "buyLimit" || type === "sellStop" ? "below" : "above"} the current ${side === "buy" ? "ask" : "bid"} ${ref.toFixed(2)}.`;
+  const err = checkTicket(side, lots, price, sl, tp);
+  if (err) return err;
+  a.orders.push({ id: a.next++, type, lots, price, sl: sl || null, tp: tp || null, t: now });
+  return "";
+}
+
+function goldClose(a, id, bid, ask, reason = "Closed by you", now = Date.now()) {
+  const i = a.pos.findIndex((p) => p.id === id);
+  if (i < 0) return null;
+  const [p] = a.pos.splice(i, 1), close = p.side === "buy" ? bid : ask, profit = goldProfit(p, bid, ask);
+  a.balance = r2(a.balance + profit);
+  const h = { ...p, close, profit, closed: now, reason };
+  keep(a.hist, h);
+  return h;
+}
+
+// Change SL/TP of an open position; levels are checked against the price it would close at now.
+function goldModify(a, id, sl, tp, bid, ask) {
+  const p = a.pos.find((x) => x.id === id);
+  if (!p) return "Position not found.";
+  const px = p.side === "buy" ? bid : ask, below = p.side === "buy";
+  if (sl && (below ? sl >= px : sl <= px)) return `Stop loss must be ${below ? "below" : "above"} the current price ${px.toFixed(2)}.`;
+  if (tp && (below ? tp <= px : tp >= px)) return `Take profit must be ${below ? "above" : "below"} the current price ${px.toFixed(2)}.`;
+  p.sl = sl || null; p.tp = tp || null;
+  return "";
+}
+
+function goldCancel(a, id, now = Date.now()) {
+  const o = a.orders.find((x) => x.id === id);
+  if (!o) return false;
+  a.orders = a.orders.filter((x) => x !== o);
+  keep(a.ordHist, { ...o, state: "Cancelled", done: now });
+  return true;
+}
+
+// Run on every price update: fill pending orders, then take profit / stop loss, then stop-out. Returns what happened.
+function goldStep(a, bid, ask, now = Date.now()) {
+  const ev = [];
+  for (const o of [...a.orders]) {
+    const hit = { buyLimit: ask <= o.price, buyStop: ask >= o.price, sellLimit: bid >= o.price, sellStop: bid <= o.price }[o.type];
+    if (!hit) continue;
+    a.orders = a.orders.filter((x) => x !== o);
+    const side = o.type.startsWith("buy") ? "buy" : "sell", entry = side === "buy" ? ask : bid;
+    // a gap past SL/TP can make them invalid at the fill price: drop the bad level rather than refuse the fill
+    const sl = o.sl && (side === "buy" ? o.sl < entry : o.sl > entry) ? o.sl : null, tp = o.tp && (side === "buy" ? o.tp > entry : o.tp < entry) ? o.tp : null;
+    const err = goldOpen(a, { side, lots: o.lots, sl, tp }, bid, ask, now, PENDING[o.type]);
+    keep(a.ordHist, { ...o, state: err ? "Rejected" : "Filled", fill: err ? null : entry, done: now });
+    ev.push(err ? `${PENDING[o.type]} #${o.id} cancelled: ${err}` : `${PENDING[o.type]} #${o.id} filled at ${entry.toFixed(2)}`);
+  }
+  for (const p of [...a.pos]) {
+    const px = p.side === "buy" ? bid : ask;
+    const sl = p.sl && (p.side === "buy" ? px <= p.sl : px >= p.sl), tp = p.tp && (p.side === "buy" ? px >= p.tp : px <= p.tp);
+    if (sl || tp) { const h = goldClose(a, p.id, bid, ask, sl ? "Stop loss" : "Take profit", now); ev.push(`#${p.id} ${h.reason}: ${h.profit >= 0 ? "+" : ""}${h.profit.toFixed(2)}`); }
+  }
+  for (let st = goldStats(a, bid, ask); st.level != null && st.level < GOLD.stopOut; st = goldStats(a, bid, ask)) {
+    const worst = a.pos.reduce((w, p) => (goldProfit(p, bid, ask) < goldProfit(w, bid, ask) ? p : w));
+    const h = goldClose(a, worst.id, bid, ask, `Stop out (margin level ${st.level}%)`, now);
+    ev.push(`#${h.id} ${h.reason}: ${h.profit.toFixed(2)}`);
+  }
+  return ev;
+}
+
+if (typeof module !== "undefined") module.exports = { GOLD, PENDING, newGoldAccount, goldProfit, goldMargin, goldStats, checkTicket, goldOpen, goldPlace, goldClose, goldModify, goldCancel, goldStep };

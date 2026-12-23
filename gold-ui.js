@@ -1,0 +1,229 @@
+/* Gold demo terminal UI. Engine: gold.js. Live prices: Binance public market data for PAXGUSDT (CORS-enabled, no key). */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const money = (v) => (v == null ? "—" : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const px = (v) => (v ? v.toFixed(2) : "—");
+const when = (t) => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const API = "https://data-api.binance.vision/api/v3", SYM = "PAXGUSDT";
+const TFS = { M1: "1m", M5: "5m", M15: "15m", M30: "30m", H1: "1h", H4: "4h", D1: "1d", W1: "1w" };
+const KEY = "op.gold";
+
+let acct = load(), bid = 0, ask = 0, prevBid = 0, lastQuote = 0, tf = localStorage.getItem("op.gold.tf") || "H1", histTab = "pos";
+function load() { try { const a = JSON.parse(localStorage.getItem(KEY)); if (a && a.pos) return a; } catch {} return newGoldAccount(100); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(acct)); } catch {} }
+function log(msg) { acct.journal.unshift({ t: Date.now(), msg }); acct.journal.length = Math.min(acct.journal.length, 300); }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = "none"), 3500); }
+async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }
+
+/* ---------- pages ---------- */
+const PAGES = { quotes: "Quotes", chart: "", trade: "Trade", history: "History", journal: "Journal" };
+function route() {
+  const page = location.hash.slice(1) in PAGES ? location.hash.slice(1) : "quotes";
+  for (const k in PAGES) $("v-" + k).classList.toggle("on", k === page);
+  document.querySelectorAll("nav a").forEach((a) => (a.hash === "#" + page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  $("title").innerHTML = page === "history" ? "History<small>XAUUSD</small>" : PAGES[page];
+  $("hdx").innerHTML = page === "trade" ? `<button class="icon" id="new-order" aria-label="New order">＋</button>` : "";
+  if (page === "trade") $("new-order").onclick = () => orderSheet();
+  if (page === "chart") chartInit();
+  render();
+}
+addEventListener("hashchange", route);
+
+function render() {
+  const st = goldStats(acct, bid, ask);
+  $("n-eq").textContent = money(st.equity);
+  $("q-bid").textContent = px(bid); $("q-ask").textContent = px(ask);
+  $("c-bid").innerHTML = bigPx(bid); $("c-ask").innerHTML = bigPx(ask);
+  const dir = bid > prevBid ? "up" : bid < prevBid ? "down" : $("q-bid").dataset.dir || "";
+  for (const id of ["q-bid", "q-ask"]) { $(id).className = "px num flash " + dir; $(id).dataset.dir = dir; }
+  $("q-time").textContent = lastQuote ? `${new Date(lastQuote).toLocaleTimeString()} · spread ${(ask - bid).toFixed(2)}` : "connecting…";
+  if ($("v-trade").classList.contains("on")) renderTrade(st);
+  if ($("v-history").classList.contains("on")) renderHistory();
+  if ($("v-journal").classList.contains("on")) renderJournal();
+}
+const bigPx = (v) => { if (!v) return "—"; const s = v.toFixed(2); return `${s.slice(0, -2)}<i>${s.slice(-2)}</i>`; }; // last two digits large, as traders read them
+
+function renderTrade(st) {
+  const line = (k, v, cls = "") => `<div><span>${k}:</span><i></i><span class="num ${cls}">${v}</span></div>`;
+  $("acct").innerHTML = line("Balance", money(st.balance)) + line("Equity", money(st.equity)) +
+    (acct.pos.length ? line("Margin", money(st.margin)) + line("Free margin", money(st.free)) + line("Margin level (%)", st.level == null ? "—" : money(st.level)) + line("Profit", money(st.float), st.float >= 0 ? "pos" : "neg") : line("Free margin", money(st.free)));
+  const pos = acct.pos.map((p) => { const pl = goldProfit(p, bid, ask);
+    return `<div class="row" data-pos="${p.id}" role="button" tabindex="0"><span class="t">XAUUSD, <em class="${p.side === "buy" ? "up" : "down"}">${p.side} ${p.lots.toFixed(2)}</em></span><span class="r num ${pl >= 0 ? "pos" : "neg"}">${money(pl)}</span>
+      <span class="m num">${px(p.open)} → ${px(p.side === "buy" ? bid : ask)}${p.sl ? ` · S/L ${px(p.sl)}` : ""}${p.tp ? ` · T/P ${px(p.tp)}` : ""} · #${p.id}</span></div>`; }).join("");
+  const ord = acct.orders.map((o) => `<div class="row" data-ord="${o.id}" role="button" tabindex="0"><span class="t">XAUUSD, <em class="${o.type.startsWith("buy") ? "up" : "down"}">${PENDING[o.type].toLowerCase()} ${o.lots.toFixed(2)}</em></span><span class="r num">${px(o.price)}</span>
+      <span class="m num">placed ${when(o.t)}${o.sl ? ` · S/L ${px(o.sl)}` : ""}${o.tp ? ` · T/P ${px(o.tp)}` : ""} · #${o.id}</span></div>`).join("");
+  $("positions").innerHTML = (pos ? `<div class="sub">Positions</div>${pos}` : "") + (ord ? `<div class="sub">Orders</div>${ord}` : "") +
+    (!pos && !ord ? `<div class="empty"><span aria-hidden="true">📭</span>No open positions. Tap ＋ or use SELL / BUY on the chart.</div>` : "");
+  document.querySelectorAll("[data-pos]").forEach((r) => (r.onclick = () => posSheet(+r.dataset.pos)));
+  document.querySelectorAll("[data-ord]").forEach((r) => (r.onclick = () => ordSheet(+r.dataset.ord)));
+}
+
+function renderHistory() {
+  document.querySelectorAll("[data-h]").forEach((b) => b.setAttribute("aria-selected", b.dataset.h === histTab));
+  let rows = "", total = "";
+  if (histTab === "pos") {
+    const sum = acct.hist.reduce((s, h) => s + h.profit, 0);
+    total = `<div class="totals">Profit: <b class="num ${sum >= 0 ? "pos" : "neg"}">${money(sum)}</b> · Deposit: <b class="num">${money(acct.start)}</b> · Balance: <b class="num">${money(acct.balance)}</b></div>`;
+    rows = acct.hist.map((h) => `<div class="row"><span class="t">XAUUSD, <em class="${h.side === "buy" ? "up" : "down"}">${h.side} ${h.lots.toFixed(2)}</em></span><span class="r num ${h.profit >= 0 ? "pos" : "neg"}">${money(h.profit)}</span>
+      <span class="m num">${px(h.open)} → ${px(h.close)} · ${esc(h.reason)}<br>${when(h.t)} → ${when(h.closed)} · #${h.id}</span></div>`).join("");
+  } else if (histTab === "ord") {
+    rows = acct.ordHist.map((o) => `<div class="row"><span class="t">XAUUSD, <em class="${o.type.startsWith("buy") ? "up" : "down"}">${PENDING[o.type].toLowerCase()} ${o.lots.toFixed(2)}</em></span><span class="r">${esc(o.state)}</span>
+      <span class="m num">at ${px(o.price)}${o.fill ? ` · filled ${px(o.fill)}` : ""} · ${when(o.done)} · #${o.id}</span></div>`).join("");
+  } else {
+    const deals = [...acct.pos.map((p) => ({ t: p.t, side: p.side, lots: p.lots, price: p.open, dir: "in", id: p.id })),
+      ...acct.hist.flatMap((h) => [{ t: h.t, side: h.side, lots: h.lots, price: h.open, dir: "in", id: h.id }, { t: h.closed, side: h.side === "buy" ? "sell" : "buy", lots: h.lots, price: h.close, dir: "out", id: h.id, profit: h.profit }])].sort((a, b) => b.t - a.t);
+    rows = deals.map((d) => `<div class="row"><span class="t">XAUUSD, <em class="${d.side === "buy" ? "up" : "down"}">${d.side} ${d.dir}</em></span><span class="r num ${d.profit == null ? "" : d.profit >= 0 ? "pos" : "neg"}">${d.profit == null ? "" : money(d.profit)}</span>
+      <span class="m num">${d.lots.toFixed(2)} at ${px(d.price)} · ${when(d.t)} · position #${d.id}</span></div>`).join("");
+  }
+  $("hist").innerHTML = total + (rows || `<div class="empty"><span aria-hidden="true">📥</span>Empty history</div>`);
+}
+document.querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => { histTab = b.dataset.h; renderHistory(); }));
+
+function renderJournal() {
+  $("journal").innerHTML = acct.journal.length ? acct.journal.map((j) => `<div class="row" style="cursor:default"><span class="t" style="font-weight:500">${esc(j.msg)}</span><span class="m num">${when(j.t)}</span></div>`).join("")
+    : `<div class="empty"><span aria-hidden="true">📝</span>Every order, fill, take profit and stop loss is logged here.</div>`;
+}
+
+/* ---------- sheets (order, modify, menu) ---------- */
+const num = (id) => { const v = parseFloat($(id).value); return isNaN(v) ? 0 : v; };
+function openSheet(html, bind) { $("sheet-body").innerHTML = html; bind(); $("sheet").showModal(); }
+function done(err, ok) { if (err) { $("s-err").textContent = err; return; } $("sheet").close(); save(); toast(ok); render(); chartLines(); }
+
+function orderSheet(side) {
+  openSheet(`<h2>New order <small>XAUUSD</small></h2>
+    <label>Type<select id="s-type"><option value="market">Market execution</option>${Object.entries(PENDING).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
+    <div class="two"><label>Volume (lots)<input id="s-lots" class="num" inputmode="decimal" value="${$("lot").value}"></label><label id="s-pl" hidden>Price<input id="s-price" class="num" inputmode="decimal"></label></div>
+    <div class="two"><label>Stop loss<input id="s-sl" class="num" inputmode="decimal" placeholder="none"></label><label>Take profit<input id="s-tp" class="num" inputmode="decimal" placeholder="none"></label></div>
+    <div class="info num" id="s-info"></div><div class="err" id="s-err"></div>
+    <div class="act" id="s-mkt"><button type="button" class="s" id="s-sell">Sell by market</button><button type="button" class="b" id="s-buy">Buy by market</button></div>
+    <button type="button" class="wide" id="s-place" hidden>Place order</button><button class="g wide" style="background:#2a2f36;color:var(--text)">Cancel</button>`, () => {
+    const info = () => {
+      const lots = num("s-lots"), type = $("s-type").value, pend = type !== "market";
+      $("s-pl").hidden = !pend; $("s-mkt").hidden = pend; $("s-place").hidden = !pend;
+      const entry = pend ? num("s-price") : ask, sl = num("s-sl"), tp = num("s-tp"), oz = lots * GOLD.contract;
+      $("s-info").innerHTML = `Bid ${px(bid)} · Ask ${px(ask)} · margin ≈ ${money(goldMargin(lots, entry || ask, acct.lev))} at 1:${acct.lev}` +
+        (sl && entry ? `<br>Risk to S/L ≈ ${money(Math.abs(entry - sl) * oz)}` : "") + (tp && entry ? ` · reward to T/P ≈ ${money(Math.abs(tp - entry) * oz)}` : "");
+    };
+    ["s-type", "s-lots", "s-price", "s-sl", "s-tp"].forEach((id) => ($(id).oninput = info));
+    $("s-type").onchange = () => { if ($("s-type").value !== "market" && !$("s-price").value) $("s-price").value = px($("s-type").value.startsWith("buy") ? ask : bid); info(); };
+    const market = (side) => { const t = { side, lots: num("s-lots"), sl: num("s-sl"), tp: num("s-tp") }, err = goldOpen(acct, t, bid, ask);
+      if (!err) log(`${side} ${t.lots.toFixed(2)} XAUUSD at ${px(side === "buy" ? ask : bid)} (#${acct.next - 1})`); done(err, `${side.toUpperCase()} ${t.lots.toFixed(2)} filled at ${px(side === "buy" ? ask : bid)}`); };
+    $("s-sell").onclick = () => market("sell"); $("s-buy").onclick = () => market("buy");
+    $("s-place").onclick = () => { const t = { type: $("s-type").value, lots: num("s-lots"), price: num("s-price"), sl: num("s-sl"), tp: num("s-tp") }, err = goldPlace(acct, t, bid, ask);
+      if (!err) log(`${PENDING[t.type]} ${t.lots.toFixed(2)} at ${px(t.price)} placed (#${acct.next - 1})`); done(err, `${PENDING[t.type]} placed at ${px(t.price)}`); };
+    if (side) $("s-type").value = "market";
+    info();
+  });
+}
+
+function posSheet(id) {
+  const p = acct.pos.find((x) => x.id === id);
+  if (!p) return;
+  openSheet(`<h2>#${p.id} ${p.side} ${p.lots.toFixed(2)} <small>XAUUSD at ${px(p.open)}</small></h2>
+    <div class="two"><label>Stop loss<input id="s-sl" class="num" inputmode="decimal" value="${p.sl ?? ""}" placeholder="none"></label><label>Take profit<input id="s-tp" class="num" inputmode="decimal" value="${p.tp ?? ""}" placeholder="none"></label></div>
+    <div class="info num" id="s-info">Profit now ${money(goldProfit(p, bid, ask))}</div><div class="err" id="s-err"></div>
+    <div class="act"><button type="button" class="b" id="s-mod">Modify</button><button type="button" class="s" id="s-close">Close ${money(goldProfit(p, bid, ask))}</button></div>
+    <button class="wide" style="background:#2a2f36;color:var(--text)">Back</button>`, () => {
+    $("s-mod").onclick = () => { const err = goldModify(acct, id, num("s-sl"), num("s-tp"), bid, ask); if (!err) log(`#${id} modified: S/L ${px(num("s-sl"))}, T/P ${px(num("s-tp"))}`); done(err, `#${id} modified`); };
+    $("s-close").onclick = () => { const h = goldClose(acct, id, bid, ask); if (h) log(`#${id} closed at ${px(h.close)}: ${money(h.profit)}`); done(h ? "" : "Already closed.", h ? `#${id} closed: ${money(h.profit)}` : ""); };
+  });
+}
+
+function ordSheet(id) {
+  const o = acct.orders.find((x) => x.id === id);
+  if (!o) return;
+  openSheet(`<h2>#${o.id} ${PENDING[o.type]} ${o.lots.toFixed(2)} <small>at ${px(o.price)}</small></h2><div class="err" id="s-err"></div>
+    <button type="button" class="wide" id="s-del" style="background:var(--sell);color:#fff">Delete order</button><button class="wide" style="background:#2a2f36;color:var(--text)">Back</button>`, () => {
+    $("s-del").onclick = () => { goldCancel(acct, id); log(`#${id} ${PENDING[o.type]} deleted`); done("", `Order #${id} deleted`); };
+  });
+}
+
+$("menu").onclick = () => openSheet(`<h2>Menu</h2><div class="menu">
+    <a href="index.html">← Back to OmniPulse radar</a>
+    <button type="button" id="m-reset">Reset demo account…</button></div>
+    <p class="info">Practice money only: nothing here touches a real broker or real money. Leverage 1:${acct.lev}, stop-out at ${GOLD.stopOut}% margin level.</p>
+    <button class="wide" style="background:#2a2f36;color:var(--text)">Close</button>`, () => {
+  $("m-reset").onclick = () => openSheet(`<h2>Reset demo account</h2>
+      <div class="two"><label>Deposit (USD)<select id="r-dep">${[1000, 5000, 10000, 50000, 100000].map((d) => `<option ${d === 10000 ? "selected" : ""}>${d}</option>`).join("")}</select></label>
+      <label>Leverage<select id="r-lev">${[30, 50, 100, 200, 500].map((l) => `<option value="${l}" ${l === acct.lev ? "selected" : ""}>1:${l}</option>`).join("")}</select></label></div>
+      <p class="info">This deletes all positions, orders and history.</p><div class="err" id="s-err"></div>
+      <div class="act"><button class="g" style="background:#2a2f36">Cancel</button><button type="button" class="s" id="r-go">Reset</button></div>`, () => {
+    $("r-go").onclick = () => { acct = newGoldAccount(+$("r-lev").value, +$("r-dep").value); log(`Demo account opened: ${money(acct.start)} at 1:${acct.lev}`); done("", "Demo account reset"); };
+  });
+});
+
+/* ---------- one-click trading from the chart bar ---------- */
+const lots = () => Math.round(Math.max(GOLD.minLot, Math.min(GOLD.maxLot, parseFloat($("lot").value) || 0)) * 100) / 100;
+$("lot").onchange = () => ($("lot").value = lots().toFixed(2));
+$("lot-dn").onclick = () => ($("lot").value = Math.max(GOLD.minLot, lots() - 0.01).toFixed(2));
+$("lot-up").onclick = () => ($("lot").value = Math.min(GOLD.maxLot, lots() + 0.01).toFixed(2));
+for (const side of ["sell", "buy"]) $("b-" + side).onclick = () => {
+  const err = goldOpen(acct, { side, lots: lots() }, bid, ask);
+  if (err) return toast(err);
+  log(`${side} ${lots().toFixed(2)} XAUUSD at ${px(side === "buy" ? ask : bid)} (#${acct.next - 1})`);
+  save(); toast(`${side.toUpperCase()} ${lots().toFixed(2)} filled at ${px(side === "buy" ? ask : bid)}`); render(); chartLines();
+};
+$("q-gold").onclick = () => (location.hash = "#chart");
+
+/* ---------- chart ---------- */
+const ch = { chart: null, series: null, lines: [], at: 0, key: "", last: null };
+const TZ = -new Date().getTimezoneOffset() * 60; // library labels in UTC; shift to local time
+function chartInit() {
+  $("tfs").innerHTML = Object.keys(TFS).map((k) => `<button data-tf="${k}" aria-pressed="${k === tf}">${k}</button>`).join("");
+  document.querySelectorAll("[data-tf]").forEach((b) => (b.onclick = () => { tf = b.dataset.tf; localStorage.setItem("op.gold.tf", tf); chartInit(); }));
+  $("c-tf").textContent = tf;
+  if (!window.LightweightCharts) { $("cmsg").textContent = "The chart library didn't load; check your connection and reload."; return; }
+  if (!ch.chart) {
+    ch.chart = LightweightCharts.createChart($("chart"), {
+      autoSize: true, layout: { background: { color: "#000" }, textColor: "#C9D1D9", fontFamily: "Roboto Condensed, Inter, sans-serif", fontSize: 12 },
+      grid: { vertLines: { color: "#1a1f26" }, horzLines: { color: "#1a1f26" } },
+      rightPriceScale: { borderColor: "#2a2f36" }, timeScale: { borderColor: "#2a2f36", timeVisible: true, secondsVisible: false },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    });
+    ch.series = ch.chart.addCandlestickSeries({ upColor: "#3B82F6", downColor: "#EF5350", borderVisible: false, wickUpColor: "#3B82F6", wickDownColor: "#EF5350", priceFormat: { type: "price", precision: 2, minMove: 0.01 } });
+  }
+  loadCandles(true);
+}
+async function loadCandles(fit) {
+  if (!ch.series) return;
+  const want = tf;
+  try {
+    const rows = await getJSON(`${API}/klines?symbol=${SYM}&interval=${TFS[want]}&limit=500`);
+    if (want !== tf) return;
+    const bars = rows.map((r) => ({ time: r[0] / 1000 + TZ, open: +r[1], high: +r[2], low: +r[3], close: +r[4] }));
+    ch.series.setData(bars);
+    ch.last = { ...bars.at(-1) };
+    if (fit || ch.key !== want) ch.chart.timeScale().setVisibleLogicalRange({ from: bars.length - 100, to: bars.length + 5 });
+    ch.key = want; ch.at = Date.now(); $("cmsg").textContent = "";
+    chartLines();
+  } catch { $("cmsg").textContent = "Couldn't load candles; retrying…"; ch.at = Date.now() - 20e3; }
+}
+function chartLines() { // entry, S/L and T/P lines for open positions and pending orders
+  if (!ch.series) return;
+  ch.lines.forEach((l) => ch.series.removePriceLine(l));
+  const add = (price, color, title, style = 2) => price && ch.lines.push(ch.series.createPriceLine({ price, color, title, lineStyle: style, lineWidth: 1, axisLabelVisible: true }));
+  ch.lines = [];
+  for (const p of acct.pos) { add(p.open, p.side === "buy" ? "#3B82F6" : "#EF5350", `#${p.id} ${p.side} ${p.lots}`, 0); add(p.sl, "#EF5350", `#${p.id} S/L`); add(p.tp, "#22C55E", `#${p.id} T/P`); }
+  for (const o of acct.orders) add(o.price, "#E6A700", `#${o.id} ${PENDING[o.type].toLowerCase()} ${o.lots}`);
+}
+
+/* ---------- live loop ---------- */
+async function poll() {
+  try {
+    const q = await getJSON(`${API}/ticker/bookTicker?symbol=${SYM}`);
+    prevBid = bid; bid = +q.bidPrice; ask = +q.askPrice; lastQuote = Date.now();
+    const ev = goldStep(acct, bid, ask);
+    if (ev.length) { ev.forEach(log); save(); toast(ev.join(" · ")); chartLines(); }
+    if (ch.last && $("v-chart").classList.contains("on")) {
+      if (Date.now() - ch.at > 30e3) loadCandles(false);
+      else { ch.last.close = bid; ch.last.high = Math.max(ch.last.high, bid); ch.last.low = Math.min(ch.last.low, bid); ch.series.update(ch.last); }
+    }
+  } catch { $("q-time").textContent = "price feed unavailable, retrying…"; }
+  render();
+}
+async function spot() { try { const d = await getJSON("https://api.gold-api.com/price/XAU"); $("q-spot").textContent = `${px(d.price)} USD`; } catch {} }
+
+if (!acct.journal.length) { log(`Demo account opened: ${money(acct.start)} at 1:${acct.lev}`); save(); }
+route();
+poll(); setInterval(poll, 1500);
+spot(); setInterval(spot, 60e3);

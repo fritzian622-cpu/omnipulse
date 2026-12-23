@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>OmniPulse Gold Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #000; --panel: #111418; --line: #22272e; --text: #F2F4F7; --dim: #8A929C; --up: #3B82F6; --down: #EF5350; --accent: #14B8A6; --buy: #2F6FDF; --sell: #D9534F; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.4 Inter, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .num { font-family: "Roboto Condensed", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+  header { position: fixed; inset: 0 0 auto 0; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: var(--bg); z-index: 5; }
+  header h1 { font-size: 20px; font-weight: 500; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header h1 small { display: block; font-size: 13px; color: var(--dim); }
+  .icon { background: none; border: 0; padding: 8px; font-size: 20px; min-width: 44px; min-height: 44px; }
+  main { position: fixed; inset: 56px 0 64px 0; overflow-y: auto; }
+  main > section { display: none; min-height: 100%; }
+  main > section.on { display: block; }
+  nav { position: fixed; inset: auto 0 0 0; height: 64px; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--bg); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+  nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--text); text-decoration: none; font-size: 12px; font-weight: 500; }
+  nav a span { font-size: 20px; line-height: 1; }
+  nav a[aria-current="page"] { color: var(--accent); }
+  nav a b { background: #2a2f36; border-radius: 10px; padding: 1px 8px; font-weight: 500; color: var(--dim); }
+  nav a[aria-current="page"] b { color: var(--accent); }
+  /* quotes */
+  .qh, .qr { display: grid; grid-template-columns: 1fr 100px 100px; align-items: center; padding: 10px 16px; }
+  .qh { color: var(--dim); font-size: 14px; }
+  .qh span:not(:first-child), .qr span:not(:first-child) { text-align: right; }
+  .qr { border-bottom: 1px solid var(--line); cursor: pointer; }
+  .qr b { font-size: 18px; } .qr small { display: block; color: var(--dim); font-size: 12px; }
+  .qr .px { font-size: 22px; }
+  .up { color: var(--up); } .down { color: var(--down); } .pos { color: var(--up); } .neg { color: var(--down); }
+  .note { color: var(--dim); font-size: 12px; padding: 10px 16px; }
+  /* chart */
+  .bar { display: grid; grid-template-columns: 1fr 1.2fr 1fr; height: 64px; }
+  .bar button { border: 0; text-align: left; padding: 4px 10px; color: #fff; }
+  .bar .sell { background: var(--sell); } .bar .buy { background: var(--buy); }
+  .bar small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .03em; }
+  .bar .big { font-size: 18px; } .bar .big i { font-style: normal; font-size: 30px; line-height: 1; }
+  .lots { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; background: var(--panel); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .lots button { background: none; border: 0; font-size: 20px; height: 100%; }
+  .lots input { width: 100%; text-align: center; background: none; border: 0; font-size: 18px; }
+  .tfs { display: flex; gap: 4px; padding: 6px 8px; overflow-x: auto; }
+  .tfs button { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 13px; color: var(--dim); }
+  .tfs button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+  .ctitle { position: absolute; left: 10px; top: 6px; z-index: 2; pointer-events: none; font-size: 14px; }
+  .ctitle b { color: var(--accent); }
+  #chart { position: relative; height: calc(100vh - 56px - 64px - 64px - 44px); min-height: 260px; }
+  #cmsg { position: absolute; inset: 40% 0 auto; text-align: center; color: var(--dim); z-index: 2; }
+  /* trade */
+  .acct { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .acct div { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; font-weight: 600; }
+  .acct div i { flex: 1; border-bottom: 2px dotted #3a3f46; transform: translateY(-4px); }
+  .acct div span:last-child { font-size: 17px; }
+  .sub { color: var(--dim); font-size: 13px; padding: 12px 16px 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .row .t { font-weight: 600; } .row .t em { font-style: normal; font-weight: 500; }
+  .row .r { text-align: right; font-size: 17px; }
+  .row .m { color: var(--dim); font-size: 13px; grid-column: 1 / -1; }
+  .empty { text-align: center; color: var(--dim); padding: 80px 16px; }
+  .empty span { display: block; font-size: 64px; opacity: .35; }
+  /* history */
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); }
+  .tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 14px 0; color: var(--dim); font-weight: 500; letter-spacing: .03em; }
+  .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  .totals { padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--dim); }
+  .totals b { color: var(--text); }
+  /* sheet */
+  dialog { border: 0; padding: 0; width: 100%; max-width: 520px; margin: auto 0 0; margin-inline: auto; background: var(--panel); color: var(--text); border-radius: 16px 16px 0 0; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  .sheet { padding: 16px; display: grid; gap: 12px; }
+  .sheet h2 { margin: 0; font-size: 18px; } .sheet h2 small { color: var(--dim); font-weight: 400; }
+  .sheet label { display: grid; gap: 4px; color: var(--dim); font-size: 13px; }
+  .sheet input, .sheet select { background: #000; border: 1px solid var(--line); border-radius: 8px; padding: 10px; color: var(--text); font-size: 16px; width: 100%; }
+  .sheet .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sheet .act { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sheet .act button, .sheet .wide { border: 0; border-radius: 10px; padding: 14px; font-weight: 600; color: #fff; }
+  .sheet .s { background: var(--sell); } .sheet .b { background: var(--buy); } .sheet .g { background: #2a2f36; } .sheet .wide { background: var(--accent); color: #001b18; }
+  .sheet .err { color: var(--down); min-height: 1.2em; font-size: 14px; }
+  .sheet .info { color: var(--dim); font-size: 13px; }
+  .menu a, .menu button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 14px 4px; color: var(--text); text-decoration: none; }
+  #toast { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); background: #1d232b; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; max-width: 92vw; z-index: 9; font-size: 14px; display: none; }
+  @media (prefers-reduced-motion: no-preference) { .flash { transition: color .3s; } }
+</style>
+</head>
+<body>
+<header><button class="icon" id="menu" aria-label="Menu">☰</button><h1 id="title">Quotes</h1><span id="hdx"></span></header>
+<main>
+  <section id="v-quotes">
+    <div class="qh"><span>Symbol</span><span>Bid</span><span>Ask</span></div>
+    <div class="qr" id="q-gold" role="button" tabindex="0" aria-label="Open XAUUSD chart"><span><b>XAUUSD</b><small id="q-time">connecting…</small></span><span class="px num" id="q-bid">—</span><span class="px num" id="q-ask">—</span></div>
+    <div class="qr" style="cursor:default"><span><b>XAU spot</b><small>reference only, not tradable</small></span><span class="px num" id="q-spot" style="grid-column: span 2">—</span></div>
+    <p class="note">Demo account with practice money. Prices are live from PAXG/USDT (a token backed 1:1 by a troy ounce of gold, via Binance market data); they can differ from spot gold by about 0.5% and trade 24/7. 1 lot = 100 oz.</p>
+  </section>
+  <section id="v-chart">
+    <div class="bar">
+      <button class="sell" id="b-sell"><small>SELL</small><span class="big num" id="c-bid">—</span></button>
+      <div class="lots"><button id="lot-dn" aria-label="Fewer lots">⌄</button><input id="lot" class="num" inputmode="decimal" value="0.10" aria-label="Lots"><button id="lot-up" aria-label="More lots">⌃</button></div>
+      <button class="buy" id="b-buy"><small>BUY</small><span class="big num" id="c-ask">—</span></button>
+    </div>
+    <div class="tfs" id="tfs" role="group" aria-label="Timeframe"></div>
+    <div id="chart"><div class="ctitle"><b>XAUUSD</b> · <span id="c-tf"></span><br>Gold vs US Dollar</div><div id="cmsg">Loading chart…</div></div>
+  </section>
+  <section id="v-trade">
+    <div class="acct" id="acct"></div>
+    <div id="positions"></div>
+  </section>
+  <section id="v-history">
+    <div class="tabs" role="tablist"><button role="tab" data-h="pos" aria-selected="true">POSITIONS</button><button role="tab" data-h="ord" aria-selected="false">ORDERS</button><button role="tab" data-h="deal" aria-selected="false">DEALS</button></div>
+    <div id="hist"></div>
+  </section>
+  <section id="v-journal"><div id="journal"></div></section>
+</main>
+<nav aria-label="Main">
+  <a href="#quotes"><span aria-hidden="true">⇅</span>Quotes</a>
+  <a href="#chart"><span aria-hidden="true">📊</span>Chart</a>
+  <a href="#trade"><span aria-hidden="true">📈</span><b class="num" id="n-eq">—</b></a>
+  <a href="#history"><span aria-hidden="true">🕘</span>History</a>
+  <a href="#journal"><span aria-hidden="true">📝</span>Journal</a>
+</nav>
+<dialog id="sheet"><form method="dialog" class="sheet" id="sheet-body"></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="gold.js"></script>
+<script src="gold-ui.js"></script>
+</body>
+</html>
