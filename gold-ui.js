@@ -234,15 +234,15 @@ function chartLines() { // entry, S/L and T/P lines for open positions and pendi
   const add = (price, color, title, style = 2) => price && ch.lines.push(ch.series.createPriceLine({ price, color, title, lineStyle: style, lineWidth: 1, axisLabelVisible: true }));
   ch.lines = [];
   const acct = shown();
-  for (const p of acct.pos) { const pl = goldProfit(p, bid, ask); add(p.open, p.side === "buy" ? "#3B82F6" : "#EF5350", `#${p.id} ${p.side} ${p.lots} · ${pl >= 0 ? "+" : ""}${money(pl)}`, 0); add(p.sl, "#EF5350", `#${p.id} S/L`); add(p.tp, "#22C55E", `#${p.id} T/P`); }
-  for (const o of acct.orders) add(o.price, "#E6A700", `#${o.id} ${PENDING[o.type].toLowerCase()} ${o.lots}`);
+  for (const p of acct.pos) { const pl = goldProfit(p, bid, ask); add(p.open, p.side === "buy" ? "#3B82F6" : "#EF5350", `${pl >= 0 ? "+" : ""}${money(pl)}`, 0); add(p.sl, "#EF5350", "S/L"); add(p.tp, "#22C55E", "T/P"); }
+  for (const o of acct.orders) add(o.price, "#E6A700", PENDING[o.type].toLowerCase());
   // arrows where trades opened (▲ buy / ▼ sell) and closed (●), on the candle of that minute
   const sec = TF_SEC[tf], at = (t) => Math.floor(t / 1000 / sec) * sec + TZ, mk = [];
   if (sec) {
     for (const p of [...acct.pos, ...acct.hist.slice(0, 50)]) {
       const up = p.side === "buy";
-      mk.push({ time: at(p.t), position: up ? "belowBar" : "aboveBar", color: up ? "#3B82F6" : "#EF5350", shape: up ? "arrowUp" : "arrowDown", text: `#${p.id} ${p.side} ${px(p.open)}` });
-      if (p.closed) mk.push({ time: at(p.closed), position: up ? "aboveBar" : "belowBar", color: p.profit >= 0 ? "#22C55E" : "#EF5350", shape: "circle", text: `#${p.id} ${p.profit >= 0 ? "+" : ""}${money(p.profit)}` });
+      mk.push({ time: at(p.t), position: up ? "belowBar" : "aboveBar", color: up ? "#3B82F6" : "#EF5350", shape: up ? "arrowUp" : "arrowDown" });
+      if (p.closed) mk.push({ time: at(p.closed), position: up ? "aboveBar" : "belowBar", color: p.profit >= 0 ? "#22C55E" : "#EF5350", shape: "circle" });
     }
   }
   ch.series.setMarkers(mk.sort((x, y) => x.time - y.time));
@@ -333,7 +333,7 @@ function botLine() {
   return `🤖 Runs on GitHub about every 5 min, even with your phone off · last run ${ago <= 0 ? "just now" : ago + " min ago"}${ago > 30 ? " (GitHub can delay runs)" : ""} · ${bot.signal?.ok ? "entered on last run" : miss ? "waiting: " + esc(miss.label) : ""}`;
 }
 // open positions with live profit, shown over the chart so you don't need the Trade tab
-let folded = localStorage.getItem("op.gold.fold") === "1"; // chart overlay folded to one small pill
+let folded = localStorage.getItem("op.gold.fold") !== "0"; // chart overlay folded to one small pill
 function renderChartPos(A) {
   if (!$("v-chart").classList.contains("on")) return;
   const total = A.pos.reduce((s, p) => s + goldProfit(p, bid, ask), 0), sign = total >= 0 ? "+" : "";
