@@ -151,11 +151,12 @@ function goldAgent(a, bars, cfg, bid, ask, quoteAt, now = Date.now()) {
   const c = bars.map((b) => b.close), last = bars.at(-1), e20 = ema(c, 20), e50 = ema(c, 50), e200 = ema(c, 200), r = rsi(c), vol = atr(bars);
   const up = e50 > e200, side = up ? "buy" : "sell", type = up ? "buyLimit" : "sellLimit";
   for (const o of a.orders.filter((x) => x.meta && x.meta.auto)) {
-    const why = o.type !== type ? "trend flipped" : (up ? bid >= o.tp : ask <= o.tp) ? "price reached the target without a pullback" : last.time >= o.until ? `no pullback within ${cfg.expiry} candles` : "";
+    const why = o.type !== type ? "trend flipped" : (up ? last.close < e50 : last.close > e50) ? "price crossed the 50-EMA: trend breaking" : (up ? bid >= o.tp : ask <= o.tp) ? "price reached the target without a pullback" : last.time >= o.until ? `no pullback within ${cfg.expiry} candles` : "";
     if (why && goldCancel(a, o.id, now)) ev.push(`${PENDING[o.type]} #${o.id} cancelled: ${why}`);
   }
   add("Fresh price (under 10 s old)", now - quoteAt < 10e3, `${Math.round((now - quoteAt) / 1000)} s old`);
   add(`Clean ${up ? "uptrend: 20 > 50 > 200" : "downtrend: 20 < 50 < 200"} EMA`, up ? e20 > e50 && e50 > e200 : e20 < e50 && e50 < e200, `${f2(e20)} / ${f2(e50)} / ${f2(e200)}`);
+  add(`Price ${up ? "above" : "below"} 50-EMA (trend not breaking)`, up ? last.close > e50 : last.close < e50, `close ${f2(last.close)}, 50-EMA ${f2(e50)}`);
   add(`RSI(14) ${up ? "≤ 70 (not overbought)" : "≥ 30 (not oversold)"}`, up ? r <= 70 : r >= 30, f2(r));
   add(`Spread ≤ ${cfg.maxSpread}`, ask - bid <= cfg.maxSpread, f2(ask - bid));
   const lossToday = a.hist.filter((h) => today(h.closed) === today(now)).reduce((s, h) => s + h.profit, 0), limit = (a.start * cfg.dailyLoss) / 100;
