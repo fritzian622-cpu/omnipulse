@@ -265,7 +265,7 @@ function chartLines() { // entry, S/L and T/P lines for open positions and pendi
 const AUTO_TFS = ["M15", "H1", "H4"];
 const savedAuto = JSON.parse(localStorage.getItem("op.gold.auto") || "{}");
 if (!("expiry" in savedAuto)) delete savedAuto.tf; // settings saved before the agent: move to its tested timeframe
-let autoCfg = { ...GOLD_AUTO, ...savedAuto }, autoBars = [], autoAt = 0, autoTf = "", lastSig = null;
+let autoCfg = { ...GOLD_AUTO, ...savedAuto, newsBefore: GOLD_AUTO.newsBefore, newsAfter: GOLD_AUTO.newsAfter }, autoBars = [], autoAt = 0, autoTf = "", lastSig = null;
 const saveAuto = () => localStorage.setItem("op.gold.auto", JSON.stringify(autoCfg));
 async function autoCandles() {
   const want = autoCfg.tf;
@@ -278,7 +278,7 @@ async function autoCandles() {
 }
 function runAuto() {
   if (autoTf !== autoCfg.tf || Date.now() - autoAt > 30e3) { autoCandles(); if (autoTf !== autoCfg.tf) return; }
-  lastSig = goldAgent(acct, autoBars, autoCfg, bid, ask, lastQuote, Date.now());
+  lastSig = goldAgent(acct, autoBars, autoCfg, bid, ask, lastQuote, Date.now(), bot?.news || null); // calendar comes via the 24/7 bot (no CORS on the feed)
   if (!lastSig.ev.length) return;
   lastSig.ev.forEach((e) => log("🤖 Auto " + e)); save(); toast("🤖 " + lastSig.ev.at(-1)); chartLines();
 }
@@ -292,7 +292,7 @@ function autoSheet() {
     <button type="button" class="wide" id="a-tog" style="background:${autoCfg.on ? "var(--sell)" : "var(--accent)"};color:${autoCfg.on ? "#fff" : "#001b18"}">${autoCfg.on ? "⏸ Stop auto trade" : "▶ Start auto trade"}</button>
     <label>Timeframe<select id="a-tf">${AUTO_TFS.map((t) => `<option ${t === autoCfg.tf ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <div class="two">${AUTO_FIELDS.map(([k, l, mn, mx, st]) => `<label>${l}<input id="a-${k}" class="num" type="number" inputmode="decimal" min="${mn}" max="${mx}" step="${st}" value="${autoCfg[k]}"></label>`).join("")}</div>
-    <p class="info">Trend-following agent: only in a clean trend (20, 50 and 200 EMA lined up) it places a limit order on the pullback zone, so it fills at that exact price or not at all, and cancels it if the trend flips or breaks, the move happens without it, or ${autoCfg.expiry} candles pass. Every trade has a stop loss (1.5× ATR) and take profit (3× ATR), sized so the stop loses your risk %. At 1× risk in profit the stop moves to the entry, so the trade can no longer lose; at 2× it locks in profit. It also skips (and cancels its order) when price crosses the 50-EMA against the trend, a sign the trend is breaking. Tested on 300 days of real gold: H4 made about +10% (20 wins, 28 losses, 15 break-even, worst dip 4.3%); M15 and H1 lost money. Losing streaks still happen. No strategy wins every trade. This one runs only while this page is open; for trading with your phone off, see the 🤖 24/7 bot account on the Trade screen.</p>
+    <p class="info">Trend-following agent: only in a clean trend (20, 50 and 200 EMA lined up) it places a limit order on the pullback zone, so it fills at that exact price or not at all, and cancels it if the trend flips or breaks, the move happens without it, or ${autoCfg.expiry} candles pass. Every trade has a stop loss (1.5× ATR) and take profit (3× ATR), sized so the stop loses your risk %. At 1× risk in profit the stop moves to the entry, so the trade can no longer lose; at 2× it locks in profit. It also skips (and cancels its order) when price crosses the 50-EMA against the trend, a sign the trend is breaking. Tested on 300 days of real gold: H4 made about +10% (20 wins, 28 losses, 15 break-even, worst dip 4.3%); M15 and H1 lost money. It also pauses around big US news (CPI, jobs, Fed, GDP…): no new orders from 1 hour before to 30 minutes after, and waiting orders are cancelled, because gold can jump straight through a stop. Losing streaks still happen. No strategy wins every trade. This one runs only while this page is open; for trading with your phone off, see the 🤖 24/7 bot account on the Trade screen.</p>
     <div id="auto-live">${checksHtml()}</div>
     <button class="wide" style="background:#2a2f36;color:var(--text)">Close</button>`, () => {
     $("a-tog").onclick = () => { autoCfg.on = !autoCfg.on; saveAuto(); log(`🤖 Auto trade ${autoCfg.on ? "started" : "stopped"} (${autoCfg.tf}, risk ${autoCfg.risk}%)`); save(); if (autoCfg.on) runAuto(); autoSheet(); render(); };

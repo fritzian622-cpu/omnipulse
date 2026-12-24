@@ -88,6 +88,13 @@ const later = [...bars, ...mk(272, (i) => (i % 3 === 0 ? -2 : 0)).slice(260)];
 const ex = g.goldAgent(b, later, cfg, b.orders[0].price + 1, b.orders[0].price + 1.2, now, now);
 assert.ok(ex.ev[0].includes("no pullback within 12 candles"), ex.ev.join());
 
+// news: blocked and waiting order cancelled within 60 min before / 30 min after a big USD event
+b = g.newGoldAccount(100);
+assert.ok(g.goldAgent(b, bars, cfg, 3130, 3130.2, now, now, [{ t: now + 3 * 3600e3, title: "CPI m/m" }]).ok);
+let nw = g.goldAgent(b, bars, cfg, 3130, 3130.2, now, now + 1, [{ t: now + 30 * 60e3, title: "CPI m/m" }]);
+assert.ok(!nw.ok && nw.ev[0].includes("news: CPI m/m"), nw.ev.join());
+assert.ok(!g.goldAgent(g.newGoldAccount(100), bars, cfg, 3130, 3130.2, now, now, [{ t: now - 20 * 60e3, title: "NFP" }]).ok);
+
 // protection: at 1× risk in profit the stop goes to entry, at 2× it locks 1× risk; only tightens; manual trades untouched
 a = g.newGoldAccount(100);
 g.goldOpen(a, { side: "sell", lots: 0.1, sl: 3010, tp: 2970, meta: { auto: true, r: 10 } }, 3000, 3000);

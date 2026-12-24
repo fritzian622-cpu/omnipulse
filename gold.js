@@ -108,7 +108,7 @@ function goldStep(a, bid, ask, now = Date.now()) {
 
 
 /* ---------- auto trade: evidence checks on closed candles ---------- */
-const GOLD_AUTO = { on: false, tf: "H4", risk: 1, slAtr: 1.5, tpAtr: 3, maxSpread: 0.5, dailyLoss: 3, maxPos: 1, expiry: 12 };
+const GOLD_AUTO = { on: false, tf: "H4", risk: 1, slAtr: 1.5, tpAtr: 3, maxSpread: 0.5, dailyLoss: 3, maxPos: 1, expiry: 12, newsBefore: 60, newsAfter: 30 };
 function ema(vals, n) { const k = 2 / (n + 1); let e = vals.slice(0, n).reduce((s, v) => s + v, 0) / n; for (let i = n; i < vals.length; i++) e = vals[i] * k + e * (1 - k); return e; }
 function rsi(closes, n = 14) { // Wilder's RSI
   let g = 0, l = 0;
@@ -145,19 +145,26 @@ function goldProtect(a, buyPx, sellPx, before = Infinity) {
 // places a LIMIT order on the pullback zone (20-EMA, at least ½ ATR from the price), so it fills at that exact price or not
 // at all. Stop 1.5× ATR past the entry, target 3× ATR (2:1). It cancels its order when the trend flips, the move happened
 // without a pullback, or the order is older than cfg.expiry candles. Returns {side, ok, checks, entry, sl, tp, lots, ev}.
-function goldAgent(a, bars, cfg, bid, ask, quoteAt, now = Date.now()) {
+// news: high-impact USD events [{t (ms), title}] or null if the calendar is unknown. No new orders, and waiting orders
+// cancelled, from cfg.newsBefore min before an event to cfg.newsAfter min after: prices can jump straight through a stop.
+function goldAgent(a, bars, cfg, bid, ask, quoteAt, now = Date.now(), news = null) {
   const checks = [], ev = [], add = (label, pass, detail) => checks.push({ label, pass: !!pass, detail }), f2 = (x) => x.toFixed(2);
   if (bars.length < 210) { add("Enough price history (210 candles)", false, `${bars.length} candles`); return { side: null, ok: false, checks, ev }; }
   const c = bars.map((b) => b.close), last = bars.at(-1), e20 = ema(c, 20), e50 = ema(c, 50), e200 = ema(c, 200), r = rsi(c), vol = atr(bars);
   const up = e50 > e200, side = up ? "buy" : "sell", type = up ? "buyLimit" : "sellLimit";
+  const near = (news || []).find((e) => e.t - now <= cfg.newsBefore * 60e3 && now - e.t <= cfg.newsAfter * 60e3);
+  const hhmm = (t) => new Date(t).toISOString().slice(11, 16) + " UTC";
   for (const o of a.orders.filter((x) => x.meta && x.meta.auto)) {
-    const why = o.type !== type ? "trend flipped" : (up ? last.close < e50 : last.close > e50) ? "price crossed the 50-EMA: trend breaking" : (up ? bid >= o.tp : ask <= o.tp) ? "price reached the target without a pullback" : last.time >= o.until ? `no pullback within ${cfg.expiry} candles` : "";
+    const why = o.type !== type ? "trend flipped" : near ? `news: ${near.title} at ${hhmm(near.t)}` : (up ? last.close < e50 : last.close > e50) ? "price crossed the 50-EMA: trend breaking" : (up ? bid >= o.tp : ask <= o.tp) ? "price reached the target without a pullback" : last.time >= o.until ? `no pullback within ${cfg.expiry} candles` : "";
     if (why && goldCancel(a, o.id, now)) ev.push(`${PENDING[o.type]} #${o.id} cancelled: ${why}`);
   }
   add("Fresh price (under 10 s old)", now - quoteAt < 10e3, `${Math.round((now - quoteAt) / 1000)} s old`);
   add(`Clean ${up ? "uptrend: 20 > 50 > 200" : "downtrend: 20 < 50 < 200"} EMA`, up ? e20 > e50 && e50 > e200 : e20 < e50 && e50 < e200, `${f2(e20)} / ${f2(e50)} / ${f2(e200)}`);
   add(`Price ${up ? "above" : "below"} 50-EMA (trend not breaking)`, up ? last.close > e50 : last.close < e50, `close ${f2(last.close)}, 50-EMA ${f2(e50)}`);
   add(`RSI(14) ${up ? "≤ 70 (not overbought)" : "≥ 30 (not oversold)"}`, up ? r <= 70 : r >= 30, f2(r));
+  const next = (news || []).filter((e) => e.t > now - cfg.newsAfter * 60e3).sort((x, y) => x.t - y.t)[0];
+  add(`No big USD news ${cfg.newsBefore} min before / ${cfg.newsAfter} min after`, !near,
+    !news ? "calendar unavailable" : near ? `${near.title} at ${hhmm(near.t)}` : next ? `next: ${next.title} in ${Math.round((next.t - now) / 3600e3)} h` : "none left this week");
   add(`Spread ≤ ${cfg.maxSpread}`, ask - bid <= cfg.maxSpread, f2(ask - bid));
   const lossToday = a.hist.filter((h) => today(h.closed) === today(now)).reduce((s, h) => s + h.profit, 0), limit = (a.start * cfg.dailyLoss) / 100;
   add(`Daily loss under ${cfg.dailyLoss}%`, lossToday > -limit, `today ${lossToday.toFixed(2)} (limit -${limit.toFixed(2)})`);

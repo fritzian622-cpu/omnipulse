@@ -40,7 +40,15 @@ async function main() {
 
   // 3) the agent, on closed candles of the bot's timeframe
   const bars = (await get(`${API}/klines?symbol=${SYM}&interval=${TFS[cfg.tf]}&limit=300`)).map(bar).slice(0, -1);
-  const sig = g.goldAgent(a, bars, cfg, bid, ask, now, now);
+  // high-impact USD events from the free weekly calendar, refreshed hourly (its host asks for few requests)
+  if (!st.newsAt || now - st.newsAt > 3600e3) {
+    try {
+      const cal = await get("https://nfs.faireconomy.media/ff_calendar_thisweek.json");
+      st.news = cal.filter((e) => e.country === "USD" && e.impact === "High").map((e) => ({ t: Date.parse(e.date), title: e.title, forecast: e.forecast, previous: e.previous }));
+      st.newsAt = now;
+    } catch (e) { console.error("calendar: " + e.message); } // keep the last copy
+  }
+  const sig = g.goldAgent(a, bars, cfg, bid, ask, now, now, st.news || null);
   sig.ev.forEach((e) => log("🤖 " + e));
 
   const s = g.goldStats(a, bid, ask);
