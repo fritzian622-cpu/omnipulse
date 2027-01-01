@@ -52,7 +52,7 @@ function render() {
   for (const id of ["q-bid", "q-ask"]) { $(id).className = "px num flash " + dir; $(id).dataset.dir = dir; }
   $("q-time").textContent = lastQuote ? `${new Date(lastQuote).toLocaleTimeString()} · spread ${(ask - bid).toFixed(2)}` : "connecting…";
   const miss = lastSig?.checks.find((c) => !c.pass);
-  $("auto-chip").innerHTML = autoCfg.on && !folded ? `🤖 AUTO ON · ${autoCfg.tf} · ${lastSig ? (miss ? `waiting: ${esc(miss.label)}` : "all checks passed") : "loading candles…"}` : "";
+  $("auto-chip").innerHTML = autoCfg.on && autoCfg.pause ? "⚔️ WAR MODE · auto trade paused" : autoCfg.on && !folded ? `🤖 AUTO ON · ${autoCfg.tf} · ${lastSig ? (miss ? `waiting: ${esc(miss.label)}` : "all checks passed") : "loading candles…"}` : "";
   if ($("auto-live")) $("auto-live").innerHTML = checksHtml();
   if ($("v-trade").classList.contains("on")) renderTrade(st);
   if ($("v-history").classList.contains("on")) renderHistory();
@@ -290,12 +290,15 @@ const AUTO_FIELDS = [["risk", "Risk per trade (% of equity)", 0.1, 10, 0.1], ["s
 function autoSheet() {
   openSheet(`<h2>🤖 Auto trade <small>XAUUSD · practice money</small></h2>
     <button type="button" class="wide" id="a-tog" style="background:${autoCfg.on ? "var(--sell)" : "var(--accent)"};color:${autoCfg.on ? "#fff" : "#001b18"}">${autoCfg.on ? "⏸ Stop auto trade" : "▶ Start auto trade"}</button>
+    <button type="button" class="wide" id="a-war" style="background:${autoCfg.pause ? "#7a1d1d" : "#2a2f36"};color:#fff">${autoCfg.pause ? "⚔️ War mode ON: tap to resume" : "⚔️ War mode: pause auto trade"}</button>
+    <p class="info">War mode stops new orders and cancels waiting ones (open trades keep their stop loss and take profit). Use it when big surprise news hits, like a war post, that isn't on the calendar. This switch is for this phone. The 24/7 bot's war mode is <b>${bot?.cfg?.pause ? "ON" : "OFF"}</b>: change <code>"pause"</code> to ${bot?.cfg?.pause ? "false" : "true"} in <a href="https://github.com/fritzian622-cpu/omnipulse/edit/main/bot/gold-bot-config.json" target="_blank" rel="noopener">the bot settings on GitHub</a> and tap Commit.</p>
     <label>Timeframe<select id="a-tf">${AUTO_TFS.map((t) => `<option ${t === autoCfg.tf ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <div class="two">${AUTO_FIELDS.map(([k, l, mn, mx, st]) => `<label>${l}<input id="a-${k}" class="num" type="number" inputmode="decimal" min="${mn}" max="${mx}" step="${st}" value="${autoCfg[k]}"></label>`).join("")}</div>
     <p class="info">Trend-following agent: only in a clean trend (20, 50 and 200 EMA lined up) it places a limit order on the pullback zone, so it fills at that exact price or not at all, and cancels it if the trend flips or breaks, the move happens without it, or ${autoCfg.expiry} candles pass. Every trade has a stop loss (1.5× ATR) and take profit (3× ATR), sized so the stop loses your risk %. At 1× risk in profit the stop moves to the entry, so the trade can no longer lose; at 2× it locks in profit. It also skips (and cancels its order) when price crosses the 50-EMA against the trend, a sign the trend is breaking. Tested on 300 days of real gold: H4 made about +10% (20 wins, 28 losses, 15 break-even, worst dip 4.3%); M15 and H1 lost money. It also pauses around big US news (CPI, jobs, Fed, GDP…): no new orders from 1 hour before to 30 minutes after, and waiting orders are cancelled, because gold can jump straight through a stop. Losing streaks still happen. No strategy wins every trade. This one runs only while this page is open; for trading with your phone off, see the 🤖 24/7 bot account on the Trade screen.</p>
     <div id="auto-live">${checksHtml()}</div>
     <button class="wide" style="background:#2a2f36;color:var(--text)">Close</button>`, () => {
     $("a-tog").onclick = () => { autoCfg.on = !autoCfg.on; saveAuto(); log(`🤖 Auto trade ${autoCfg.on ? "started" : "stopped"} (${autoCfg.tf}, risk ${autoCfg.risk}%)`); save(); if (autoCfg.on) runAuto(); autoSheet(); render(); };
+    $("a-war").onclick = () => { autoCfg.pause = !autoCfg.pause; saveAuto(); log(`⚔️ War mode ${autoCfg.pause ? "on: auto trade paused" : "off: auto trade resumed"}`); save(); if (autoCfg.on) runAuto(); autoSheet(); render(); };
     $("a-tf").onchange = () => { autoCfg.tf = $("a-tf").value; lastSig = null; saveAuto(); if (autoCfg.on) runAuto(); render(); };
     for (const [k, , mn, mx] of AUTO_FIELDS) $("a-" + k).onchange = () => { const v = parseFloat($("a-" + k).value); autoCfg[k] = isNaN(v) ? GOLD_AUTO[k] : Math.min(mx, Math.max(mn, v)); $("a-" + k).value = autoCfg[k]; saveAuto(); };
   });
@@ -342,6 +345,7 @@ async function fetchBot() {
 function botLine() {
   if (!bot) return botErr ? `🤖 The 24/7 bot hasn't reported yet (${esc(botErr)}). It runs on GitHub about every 5 minutes.` : "Loading the 24/7 bot…";
   const ago = Math.round((Date.now() - bot.lastRun) / 60e3), miss = bot.signal?.checks.find((c) => !c.pass);
+  if (bot.cfg?.pause) return `⚔️ 24/7 bot in WAR MODE: no new orders (open trades keep their S/L and T/P) · last run ${ago <= 0 ? "just now" : ago + " min ago"} · to resume, set "pause": false in bot/gold-bot-config.json on GitHub`;
   return `🤖 Runs on GitHub about every 5 min, even with your phone off · last run ${ago <= 0 ? "just now" : ago + " min ago"}${ago > 30 ? " (GitHub can delay runs)" : ""} · ${bot.signal?.ok ? "entered on last run" : miss ? "waiting: " + esc(miss.label) : ""}`;
 }
 // open positions with live profit, shown over the chart so you don't need the Trade tab

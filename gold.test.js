@@ -95,6 +95,11 @@ let nw = g.goldAgent(b, bars, cfg, 3130, 3130.2, now, now + 1, [{ t: now + 30 * 
 assert.ok(!nw.ok && nw.ev[0].includes("news: CPI m/m"), nw.ev.join());
 assert.ok(!g.goldAgent(g.newGoldAccount(100), bars, cfg, 3130, 3130.2, now, now, [{ t: now - 20 * 60e3, title: "NFP" }]).ok);
 
+// war mode: no new orders, waiting agent order cancelled
+b = g.newGoldAccount(100); g.goldAgent(b, bars, cfg, 3130, 3130.2, now, now);
+nw = g.goldAgent(b, bars, { ...cfg, pause: true }, 3130, 3130.2, now, now + 1);
+assert.ok(!nw.ok && nw.ev[0].includes("war mode on") && b.orders.length === 0, nw.ev.join());
+
 // protection: at 1× risk in profit the stop goes to entry, at 2× it locks 1× risk; only tightens; manual trades untouched
 a = g.newGoldAccount(100);
 g.goldOpen(a, { side: "sell", lots: 0.1, sl: 3010, tp: 2970, meta: { auto: true, r: 10 } }, 3000, 3000);

@@ -108,7 +108,7 @@ function goldStep(a, bid, ask, now = Date.now()) {
 
 
 /* ---------- auto trade: evidence checks on closed candles ---------- */
-const GOLD_AUTO = { on: false, tf: "H4", risk: 1, slAtr: 1.5, tpAtr: 3, maxSpread: 0.5, dailyLoss: 3, maxPos: 1, expiry: 12, newsBefore: 60, newsAfter: 30 };
+const GOLD_AUTO = { on: false, tf: "H4", risk: 1, slAtr: 1.5, tpAtr: 3, maxSpread: 0.5, dailyLoss: 3, maxPos: 1, expiry: 12, newsBefore: 60, newsAfter: 30, pause: false };
 function ema(vals, n) { const k = 2 / (n + 1); let e = vals.slice(0, n).reduce((s, v) => s + v, 0) / n; for (let i = n; i < vals.length; i++) e = vals[i] * k + e * (1 - k); return e; }
 function rsi(closes, n = 14) { // Wilder's RSI
   let g = 0, l = 0;
@@ -155,9 +155,10 @@ function goldAgent(a, bars, cfg, bid, ask, quoteAt, now = Date.now(), news = nul
   const near = (news || []).find((e) => e.t - now <= cfg.newsBefore * 60e3 && now - e.t <= cfg.newsAfter * 60e3);
   const hhmm = (t) => new Date(t).toISOString().slice(11, 16) + " UTC";
   for (const o of a.orders.filter((x) => x.meta && x.meta.auto)) {
-    const why = o.type !== type ? "trend flipped" : near ? `news: ${near.title} at ${hhmm(near.t)}` : (up ? last.close < e50 : last.close > e50) ? "price crossed the 50-EMA: trend breaking" : (up ? bid >= o.tp : ask <= o.tp) ? "price reached the target without a pullback" : last.time >= o.until ? `no pullback within ${cfg.expiry} candles` : "";
+    const why = cfg.pause ? "war mode on" : o.type !== type ? "trend flipped" : near ? `news: ${near.title} at ${hhmm(near.t)}` : (up ? last.close < e50 : last.close > e50) ? "price crossed the 50-EMA: trend breaking" : (up ? bid >= o.tp : ask <= o.tp) ? "price reached the target without a pullback" : last.time >= o.until ? `no pullback within ${cfg.expiry} candles` : "";
     if (why && goldCancel(a, o.id, now)) ev.push(`${PENDING[o.type]} #${o.id} cancelled: ${why}`);
   }
+  add("War mode off", !cfg.pause, cfg.pause ? "paused by you: no new orders until you turn it off (open trades keep their S/L and T/P)" : "off");
   add("Fresh price (under 10 s old)", now - quoteAt < 10e3, `${Math.round((now - quoteAt) / 1000)} s old`);
   add(`Clean ${up ? "uptrend: 20 > 50 > 200" : "downtrend: 20 < 50 < 200"} EMA`, up ? e20 > e50 && e50 > e200 : e20 < e50 && e50 < e200, `${f2(e20)} / ${f2(e50)} / ${f2(e200)}`);
   add(`Price ${up ? "above" : "below"} 50-EMA (trend not breaking)`, up ? last.close > e50 : last.close < e50, `close ${f2(last.close)}, 50-EMA ${f2(e50)}`);
