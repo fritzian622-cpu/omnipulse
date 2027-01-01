@@ -173,6 +173,7 @@ function ordSheet(id) {
 
 $("menu").onclick = () => openSheet(`<h2>Menu</h2><div class="menu">
     <a href="index.html">← Back to OmniPulse radar</a>
+    <a href="https://github.com/fritzian622-cpu/omnipulse/edit/main/bot/gold-bot-config.json" target="_blank" rel="noopener">⚔️ 24/7 bot war mode: ${bot?.cfg?.pause ? "ON (set \"pause\" to false to resume)" : "OFF (set \"pause\" to true to pause)"}</a>
     <button type="button" id="m-reset">Reset demo account…</button></div>
     <p class="info">Practice money only: nothing here touches a real broker or real money. Leverage 1:${acct.lev}, stop-out at ${GOLD.stopOut}% margin level.</p>
     <button class="wide" style="background:#2a2f36;color:var(--text)">Close</button>`, () => {
