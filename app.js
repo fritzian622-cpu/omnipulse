@@ -93,6 +93,19 @@ async function tick(force) {
   } catch (e) { tickErr = e.message || "network error"; }
   renderLive();
 }
+// coins named after a news topic: DexScreener search, Solana only, created in the last 48 h, most traded first
+let news = [], newsQ = store.get("op.newsq", "iran trump"), newsErr = "";
+async function loadNews() {
+  try {
+    const words = newsQ.split(/[\s,]+/).filter(Boolean).slice(0, 4), now = Date.now(), best = {};
+    for (const w of words) for (const p of (await getJSON(`${DS}/latest/dex/search?q=${encodeURIComponent(w)}`)).pairs || [])
+      if (p.chainId === "solana" && p.pairCreatedAt && now - p.pairCreatedAt < 48 * 3600e3 && (p.volume?.h24 || 0) > (best[p.baseToken.address]?.volume?.h24 || -1)) best[p.baseToken.address] = p;
+    const mints = Object.values(best).sort((a, b) => (b.volume?.h24 || 0) - (a.volume?.h24 || 0)).slice(0, 20).map((p) => p.baseToken.address);
+    if (mints.length) await loadPairs(mints);
+    news = mints.filter((m) => pairs[m]); newsErr = "";
+  } catch (e) { newsErr = e.message || "network error"; }
+  renderLive();
+}
 async function loadPump() {
   const list = await getJSON(`${DS}/token-profiles/latest/v1`);
   const mints = [...new Set(list.filter((t) => t.chainId === "solana" && t.tokenAddress.endsWith("pump")).map((t) => t.tokenAddress))].slice(0, 20);
@@ -183,7 +196,7 @@ function renderStatus() {
 setInterval(renderStatus, 1000);
 
 /* ---------- routing ---------- */
-const TABS = { radar: "All Radar", pump: "🚀 Pump.fun Live", speeches: "🎙️ VIP Speeches", markets: "📈 Stocks & Crypto", ai: "🤖 AI Assistant" };
+const TABS = { radar: "All Radar", pump: "🚀 Pump.fun Live", news: "📰 News coins", speeches: "🎙️ VIP Speeches", markets: "📈 Stocks & Crypto", ai: "🤖 AI Assistant" };
 let tabTimer;
 function route() {
   clearInterval(tabTimer);
@@ -228,9 +241,12 @@ function radarShell(tab) {
     } catch (err) { msg.innerHTML = `<div class="state error">${esc(err.message)}</div>`; }
   };
   const box = $("tab");
-  if (tab === "radar" || tab === "pump") box.innerHTML = `<div class="section-head"><h2>${tab === "pump" ? "Newest Pump.fun tokens with a profile on DexScreener" : "Your radar"}</h2><span class="muted" id="count"></span></div><div class="grid" id="list"></div><section class="panel" id="detail"><div id="dhead"></div>
+  if (tab === "news") { clearInterval(tabTimer); loadNews(); tabTimer = setInterval(loadNews, 30000); }
+  if (tab === "radar" || tab === "pump" || tab === "news") box.innerHTML = (tab === "news" ? `<form class="row" id="nq"><input id="nqi" value="${esc(newsQ)}" aria-label="News topic words" placeholder="Topic words, e.g. iran trump"><button class="primary">Find coins</button></form>
+    <div class="state error">⚠️ Coins named after breaking news are usually made to trap buyers: most crash 90%+ within an hour, and "$0 liquidity" means you can buy but can't sell. Paper-trade only.</div>` : "") + `<div class="section-head"><h2>${tab === "pump" ? "Newest Pump.fun tokens with a profile on DexScreener" : tab === "news" ? "New coins (last 48 h) named after this news" : "Your radar"}</h2><span class="muted" id="count"></span></div><div class="grid" id="list"></div><section class="panel" id="detail"><div id="dhead"></div>
     <div class="chips" id="tf" role="group" aria-label="Chart timeframe">${Object.keys(TF).map((k) => `<button class="chip" data-tf="${k}" aria-pressed="${k === tf}">${k}</button>`).join("")}</div>
     <div id="tvc" class="tvc" role="img" aria-label="Candlestick price chart"></div><div class="muted mono" id="tvnote"></div><div id="dbody"></div></section>`;
+  if ($("nq")) $("nq").onsubmit = (e) => { e.preventDefault(); newsQ = $("nqi").value.trim() || "iran trump"; store.set("op.newsq", newsQ); news = []; renderLive(); loadNews(); };
   if (tab === "speeches") speeches(box);
   if (tab === "markets") marketsTab(box);
   if (tab === "ai") aiTab(box);
@@ -252,10 +268,10 @@ function renderLive() {
   }
   if ($("loaded")) renderLoaded();
   if ($("list")) {
-    const tab = $("tab").dataset.tab, mints = tab === "pump" ? pump : watch;
+    const tab = $("tab").dataset.tab, mints = tab === "pump" ? pump : tab === "news" ? news : watch;
     $("count").textContent = `${mints.filter((m) => pairs[m]).length} live`;
     $("list").innerHTML = mints.filter((m) => pairs[m]).map((m) => coinCard(m, tab)).join("")
-      || `<div class="state">${tickErr ? `Can't reach DexScreener (${esc(tickErr)}). Retrying every 10 s.` : "Loading…"}</div>`;
+      || `<div class="state">${tab === "news" && newsErr ? `Can't reach DexScreener (${esc(newsErr)}). Retrying every 30 s.` : tickErr ? `Can't reach DexScreener (${esc(tickErr)}). Retrying every 10 s.` : "Loading…"}</div>`;
     renderDetail();
   }
   if ($("positions")) renderPositions();
@@ -273,9 +289,10 @@ function coinCard(m, tab) {
   return `<article class="card coin ${m === selected ? "sel" : ""}">
     <div class="top"><div><a class="sym" href="${esc(p.url)}" target="_blank" rel="noopener">$${esc(p.baseToken.symbol)} ↗</a><div class="muted">${esc(p.baseToken.name)}</div></div>${scoreTag(scoreOf(m))}</div>
     <div>${statusTag(p)}</div>
-    <div class="muted mono">Mcap ${bigf(p.marketCap ?? p.fdv)} · ${usd.format(+p.priceUsd)} · <span class="${cls(p.priceChange?.h24)}">${signed(p.priceChange?.h24, 1)}</span></div>
+    <div class="muted mono">Mcap ${bigf(p.marketCap ?? p.fdv)} · Liq ${bigf(p.liquidity?.usd || 0)} · ${usd.format(+p.priceUsd)} · <span class="${cls(p.priceChange?.h24)}">${signed(p.priceChange?.h24, 1)}</span></div>
+    ${(p.liquidity?.usd || 0) < 1000 ? `<div class="tag neg">⚠️ Almost no liquidity: you could not sell</div>` : ""}
     <div class="acts"><button data-copy="${esc(m)}">CA</button><button data-sel="${esc(m)}">Chart</button>
-      ${tab === "pump" ? `<button data-watch="${esc(m)}">${watch.includes(m) ? "★ Watching" : "+ Watch"}</button>` : ""}<button class="primary" data-buy="${esc(m)}">Paper buy</button></div>
+      ${tab === "pump" || tab === "news" ? `<button data-watch="${esc(m)}">${watch.includes(m) ? "★ Watching" : "+ Watch"}</button>` : ""}<button class="primary" data-buy="${esc(m)}">Paper buy</button></div>
   </article>`;
 }
 

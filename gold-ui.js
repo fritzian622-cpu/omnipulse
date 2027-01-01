@@ -27,10 +27,11 @@ function route() {
   for (const k in PAGES) $("v-" + k).classList.toggle("on", k === page);
   document.querySelectorAll("nav a").forEach((a) => (a.hash === "#" + page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("title").innerHTML = page === "history" ? "History<small>XAUUSD</small>" : PAGES[page];
-  $("hdx").innerHTML = (page === "chart" || page === "trade" ? `<button class="icon" id="auto-btn" aria-label="Auto trade">🤖</button>` : "") + (page === "trade" ? `<button class="icon" id="new-order" aria-label="New order">＋</button>` : "");
+  $("hdx").innerHTML = (page === "chart" || page === "trade" ? `<button class="icon" id="war-btn" aria-pressed="${!!autoCfg.pause}" aria-label="War mode ${autoCfg.pause ? "on: tap to resume auto trade" : "off: tap to pause auto trade"}" style="${autoCfg.pause ? "background:#7a1d1d;border-radius:8px" : ""}">⚔️</button><button class="icon" id="auto-btn" aria-label="Auto trade">🤖</button>` : "") + (page === "trade" ? `<button class="icon" id="new-order" aria-label="New order">＋</button>` : "");
   if (page === "trade") $("new-order").onclick = () => !phoneOnly() && orderSheet();
   $("seg").hidden = !["trade", "history", "journal"].includes(page);
   if ($("auto-btn")) $("auto-btn").onclick = autoSheet;
+  if ($("war-btn")) $("war-btn").onclick = () => { autoCfg.pause = !autoCfg.pause; saveAuto(); log(`⚔️ War mode ${autoCfg.pause ? "on: auto trade paused" : "off: auto trade resumed"}`); save(); if (autoCfg.on) runAuto(); toast(autoCfg.pause ? "⚔️ War mode ON: no new auto trades. Open trades keep their S/L and T/P." : "War mode OFF: auto trade resumed"); route(); render(); };
   if (page === "chart") chartInit();
   render();
 }
