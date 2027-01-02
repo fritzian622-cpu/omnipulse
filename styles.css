@@ -22,7 +22,7 @@ h1, h2, h3 { line-height: 1.25; margin: 0 0 .5rem; font-weight: 700; }
 h1 { font-size: calc(1.4rem * var(--head-scale)); }
 h2 { font-size: calc(1.1rem * var(--head-scale)); }
 h3 { font-size: calc(1rem * var(--head-scale)); font-weight: 600; }
-.label { font-size: .72rem; font-weight: 600; letter-spacing: .03em; color: var(--text-2); text-transform: uppercase; }
+.label { font-size: .8rem; font-weight: 500; color: var(--text-2); }
 .muted { color: var(--text-2); font-size: .85rem; }
 .num, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .num { font-size: calc(1em * var(--num-scale)); font-weight: 600; }
@@ -73,7 +73,7 @@ input, select, textarea { font: inherit; font-size: 16px; color: var(--text); ba
 .row > input { flex: 1 1 200px; width: auto; }
 
 /* token card + radar */
-.tag { font-family: var(--mono); font-size: .7rem; font-weight: 700; border-radius: 6px; padding: 2px 6px; border: 1px solid var(--border); }
+.tag { font-family: var(--mono); font-size: .72rem; font-weight: 500; border-radius: 6px; padding: 2px 6px; border: 1px solid var(--border); }
 .tag.score { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
 .tag.grad { color: var(--up); border-color: color-mix(in srgb, var(--up) 40%, transparent); }
 .tag.curve { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
@@ -104,7 +104,7 @@ input, select, textarea { font: inherit; font-size: 16px; color: var(--text); ba
 /* tables */
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .6rem .4rem; border-bottom: 1px solid var(--border); text-align: right; }
-th { font-size: .72rem; color: var(--text-2); font-weight: 600; text-transform: uppercase; }
+th { font-size: .8rem; color: var(--text-2); font-weight: 500; }
 th:first-child, td:first-child { text-align: left; }
 td img { width: 20px; height: 20px; vertical-align: middle; margin-right: .4rem; }
 td .sym { margin-left: .35rem; font-size: .75rem; }
@@ -137,8 +137,9 @@ blockquote { margin: .5rem 0; padding: .5rem .75rem; border-left: 3px solid var(
 
 /* bottom nav */
 nav.bottom { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--border); display: flex; justify-content: center; z-index: 9; padding-bottom: env(safe-area-inset-bottom); }
-nav.bottom a { flex: 1; max-width: 220px; text-align: center; padding: 10px 4px; text-decoration: none; color: var(--text-2); font-size: .78rem; font-weight: 600; min-height: 56px; }
-nav.bottom a span { display: block; font-size: 1.15rem; }
+nav.bottom a { flex: 1; max-width: 220px; text-align: center; padding: 8px 4px; text-decoration: none; color: var(--text-2); font-size: .78rem; font-weight: 500; min-height: 56px; }
+nav.bottom a span { display: flex; justify-content: center; height: 24px; align-items: center; margin-bottom: 2px; }
+.ic { vertical-align: -3px; flex: none; }
 nav.bottom a[aria-current="page"] { color: var(--accent); }
 .badge { background: var(--accent); color: var(--on-accent); border-radius: 99px; padding: 0 6px; font-size: .7rem; margin-left: 4px; }
 @media (prefers-reduced-motion: no-preference) { .pill.live::first-letter { animation: blink 1.6s infinite; } }

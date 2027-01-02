@@ -26,17 +26,17 @@ async function main() {
   if (!st.acct) st = { acct: g.newGoldAccount(cfg.lev || 100, cfg.deposit || 10000), lastM1: Math.floor(now / 60000) * 60 - 60, autoBar: null, equity: [] };
   const a = st.acct, log = (msg, t = now) => { a.journal.unshift({ t, msg }); a.journal.length = Math.min(a.journal.length, 300); };
   for (const p of a.pos) if (p.auto && !p.r && p.sl) p.r = Math.abs(p.sl - p.open); // trades from before the agent get break-even protection too
-  if (!a.journal.length) log(`🤖 24/7 bot account opened: ${a.start.toFixed(2)} at 1:${a.lev}`);
+  if (!a.journal.length) log(`24/7 bot account opened: ${a.start.toFixed(2)} at 1:${a.lev}`);
 
   // 1) replay every closed 1-minute candle since the last run, however late GitHub started this one
   const after = st.lastM1 || Math.floor(now / 60000) * 60 - 60;
   const rp = g.goldReplay(a, await g.goldMinutes(get, API, SYM, after, now), after);
-  rp.ev.forEach((e) => log("🤖 " + e));
+  rp.ev.forEach((e) => log("Bot: " + e));
   st.lastM1 = rp.after;
 
   // 2) live price: S/L, T/P, stop-out
   const q = await get(`${API}/ticker/bookTicker?symbol=${SYM}`), bid = +q.bidPrice, ask = +q.askPrice;
-  g.goldStep(a, bid, ask, now).forEach((e) => log("🤖 " + e));
+  g.goldStep(a, bid, ask, now).forEach((e) => log("Bot: " + e));
 
   // 3) the agent, on closed candles of the bot's timeframe
   const bars = (await get(`${API}/klines?symbol=${SYM}&interval=${TFS[cfg.tf]}&limit=300`)).map(bar).slice(0, -1);
@@ -49,7 +49,7 @@ async function main() {
     } catch (e) { console.error("calendar: " + e.message); } // keep the last copy
   }
   const sig = g.goldAgent(a, bars, cfg, bid, ask, now, now, st.news || null);
-  sig.ev.forEach((e) => log("🤖 " + e));
+  sig.ev.forEach((e) => log("Bot: " + e));
 
   const s = g.goldStats(a, bid, ask);
   st.equity.push({ t: now, equity: s.equity });

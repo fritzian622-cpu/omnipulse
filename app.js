@@ -148,7 +148,7 @@ const openDet = new Set(); // <details> the viewer opened, kept open across the 
 function runAuto() {
   for (const [m, p] of Object.entries(paper.pos)) {
     const why = exitReason(p.auto?.entry ?? p.cost / p.qty, priceOf(m), auto.tp, auto.sl); // manual buys get TP/SL too
-    if (why) { paperSell(m, "🤖 " + why); cool[m] = Date.now(); store.set("op.cool", cool); }
+    if (why) { paperSell(m, "Auto: " + why); cool[m] = Date.now(); store.set("op.cool", cool); }
   }
   const open = Object.values(paper.pos).filter((p) => p.auto).length;
   lastScan = [...new Set([...watch, ...pump])].filter((m) => pairs[m] && !paper.pos[m] && !(Date.now() - cool[m] < auto.waitMin * 60e3))
@@ -160,7 +160,7 @@ function runAuto() {
   const err = paperBuy(pick.m, auto.size);
   if (err) { autoNote = err; return; }
   paper.pos[pick.m].auto = { entry: priceOf(pick.m), tp: auto.tp, sl: auto.sl };
-  Object.assign(paper.log[0], { reason: `🤖 Auto buy: all ${pick.checks.length} checks passed`, evidence: pick.checks.map((c) => `${c.label}: ${c.detail}`) });
+  Object.assign(paper.log[0], { reason: `Auto buy: all ${pick.checks.length} checks passed`, evidence: pick.checks.map((c) => `${c.label}: ${c.detail}`) });
   store.set("op.paper", paper);
   lastScan = lastScan.filter((c) => c.m !== pick.m);
 }
@@ -173,9 +173,9 @@ function bindDetails() {
 const sym = (m) => pairs[m]?.baseToken.symbol || m.slice(0, 4) + "…";
 const scoreOf = (m) => pairs[m] ? tokenScore(pairs[m], auths[m]) : null;
 function statusTag(p) {
-  if (p.dexId === "pumpfun") return `<span class="tag curve">ON BONDING CURVE</span>`;
-  if (p.dexId === "pumpswap") return `<span class="tag grad">GRADUATED → PUMPSWAP</span>`;
-  return `<span class="tag">${esc(p.dexId.toUpperCase())}</span>`;
+  if (p.dexId === "pumpfun") return `<span class="tag curve">On bonding curve</span>`;
+  if (p.dexId === "pumpswap") return `<span class="tag grad">Graduated to PumpSwap</span>`;
+  return `<span class="tag">${esc(p.dexId.charAt(0).toUpperCase() + p.dexId.slice(1))}</span>`;
 }
 const scoreTag = (s) => s ? `<span class="tag score" title="${s.complete ? "" : "Mint authorities not checked yet"}">${s.score}/100${s.complete ? "" : "*"}</span>` : "";
 function flash(btn, text) { const old = btn.textContent; btn.textContent = text; setTimeout(() => (btn.textContent = old), 1500); }
@@ -186,7 +186,7 @@ function renderStatus() {
   const age = lastTick ? Math.round((Date.now() - lastTick) / 1000) : null;
   const live = age != null && age < 40 && !tickErr;
   $("status").innerHTML = `<span class="pill ${live ? "live" : lastTick ? "stale" : tickErr ? "off" : ""}">● ${live ? "LIVE" : lastTick ? "STALE" : tickErr ? "OFFLINE" : "CONNECTING"}</span>
-    ${auto.on ? `<a class="pill live" href="#paper">🤖 AUTO ON</a>` : ""}<span class="pill">SOL <b>${solUsd ? usd.format(solUsd) : "—"}</b></span>
+    ${auto.on ? `<a class="pill live" href="#paper">${icon("bot", 14)} Auto on</a>` : ""}<span class="pill">SOL <b>${solUsd ? usd.format(solUsd) : "—"}</b></span>
     <button class="pill" id="sync">↻ Sync</button>
     <span class="muted mono">${age != null ? `Updated ${age}s ago` : ""}${tickErr ? ` · last refresh failed: ${esc(tickErr)}` : ""}</span>`;
   $("sync").onclick = () => tick(true);
@@ -196,7 +196,7 @@ function renderStatus() {
 setInterval(renderStatus, 1000);
 
 /* ---------- routing ---------- */
-const TABS = { radar: "All Radar", pump: "🚀 Pump.fun Live", news: "📰 News coins", speeches: "🎙️ VIP Speeches", markets: "📈 Stocks & Crypto", ai: "🤖 AI Assistant" };
+const TABS = { radar: "All radar", pump: "Pump.fun live", news: "News coins", speeches: "VIP speeches", markets: "Stocks and crypto", ai: "AI assistant" };
 let tabTimer;
 function route() {
   clearInterval(tabTimer);
@@ -216,7 +216,7 @@ function radarShell(tab) {
   view.innerHTML = `
     <section class="panel" id="pnl"></section>
     <div class="ticker" id="ticker"></div>
-    <form class="row" id="find"><input id="q" placeholder="Search a coin or paste a Solana mint address" autocomplete="off" aria-label="Search coin or mint"><button class="primary">CA Lookup</button></form>
+    <form class="row" id="find"><input id="q" placeholder="Search a coin or paste a Solana mint address" autocomplete="off" aria-label="Search coin or mint"><button class="primary">Look up</button></form>
     <div id="find-msg"></div>
     <section class="panel loaded" id="loaded"></section>
     <div class="chips" role="tablist">${Object.entries(TABS).map(([k, v]) => `<a class="btn chip" role="tab" href="#${k}" ${k === tab ? 'aria-current="page"' : ""}>${v}</a>`).join("")}</div>
@@ -243,7 +243,7 @@ function radarShell(tab) {
   const box = $("tab");
   if (tab === "news") { clearInterval(tabTimer); loadNews(); tabTimer = setInterval(loadNews, 30000); }
   if (tab === "radar" || tab === "pump" || tab === "news") box.innerHTML = (tab === "news" ? `<form class="row" id="nq"><input id="nqi" value="${esc(newsQ)}" aria-label="News topic words" placeholder="Topic words, e.g. iran trump"><button class="primary">Find coins</button></form>
-    <div class="state error">⚠️ Coins named after breaking news are usually made to trap buyers: most crash 90%+ within an hour, and "$0 liquidity" means you can buy but can't sell. Paper-trade only.</div>` : "") + `<div class="section-head"><h2>${tab === "pump" ? "Newest Pump.fun tokens with a profile on DexScreener" : tab === "news" ? "New coins (last 48 h) named after this news" : "Your radar"}</h2><span class="muted" id="count"></span></div><div class="grid" id="list"></div><section class="panel" id="detail"><div id="dhead"></div>
+    <div class="state error">Coins named after breaking news are usually made to trap buyers: most crash 90%+ within an hour, and "$0 liquidity" means you can buy but can't sell. Paper-trade only.</div>` : "") + `<div class="section-head"><h2>${tab === "pump" ? "Newest Pump.fun tokens with a profile on DexScreener" : tab === "news" ? "New coins (last 48 h) named after this news" : "Your radar"}</h2><span class="muted" id="count"></span></div><div class="grid" id="list"></div><section class="panel" id="detail"><div id="dhead"></div>
     <div class="chips" id="tf" role="group" aria-label="Chart timeframe">${Object.keys(TF).map((k) => `<button class="chip" data-tf="${k}" aria-pressed="${k === tf}">${k}</button>`).join("")}</div>
     <div id="tvc" class="tvc" role="img" aria-label="Candlestick price chart"></div><div class="muted mono" id="tvnote"></div><div id="dbody"></div></section>`;
   if ($("nq")) $("nq").onsubmit = (e) => { e.preventDefault(); newsQ = $("nqi").value.trim() || "iran trump"; store.set("op.newsq", newsQ); news = []; renderLive(); loadNews(); };
@@ -290,22 +290,22 @@ function coinCard(m, tab) {
     <div class="top"><div><a class="sym" href="${esc(p.url)}" target="_blank" rel="noopener">$${esc(p.baseToken.symbol)} ↗</a><div class="muted">${esc(p.baseToken.name)}</div></div>${scoreTag(scoreOf(m))}</div>
     <div>${statusTag(p)}</div>
     <div class="muted mono">Mcap ${bigf(p.marketCap ?? p.fdv)} · Liq ${bigf(p.liquidity?.usd || 0)} · ${usd.format(+p.priceUsd)} · <span class="${cls(p.priceChange?.h24)}">${signed(p.priceChange?.h24, 1)}</span></div>
-    ${(p.liquidity?.usd || 0) < 1000 ? `<div class="tag neg">⚠️ Almost no liquidity: you could not sell</div>` : ""}
+    ${(p.liquidity?.usd || 0) < 1000 ? `<div class="tag neg">Almost no liquidity: you could not sell</div>` : ""}
     <div class="acts"><button data-copy="${esc(m)}">CA</button><button data-sel="${esc(m)}">Chart</button>
-      ${tab === "pump" || tab === "news" ? `<button data-watch="${esc(m)}">${watch.includes(m) ? "★ Watching" : "+ Watch"}</button>` : ""}<button class="primary" data-buy="${esc(m)}">Paper buy</button></div>
+      ${tab === "pump" || tab === "news" ? `<button data-watch="${esc(m)}">${watch.includes(m) ? "Watching" : "Watch"}</button>` : ""}<button data-buy="${esc(m)}">Paper buy</button></div>
   </article>`;
 }
 
 function autoLine(m, held) {
   if (!auto.on) return "";
   if (held) { const e = held.auto?.entry ?? held.cost / held.qty;
-    return `<div class="est">🤖 Auto will sell at ${usd.format(e * (1 + auto.tp / 100))} (take profit +${auto.tp}%) or ${usd.format(e * (1 - auto.sl / 100))} (stop loss −${auto.sl}%)</div>`; }
+    return `<div class="est">Auto will sell at ${usd.format(e * (1 + auto.tp / 100))} (take profit +${auto.tp}%) or ${usd.format(e * (1 - auto.sl / 100))} (stop loss −${auto.sl}%)</div>`; }
   const c = lastScan.find((x) => x.m === m);
   const wait = Math.ceil((cool[m] + auto.waitMin * 60e3 - Date.now()) / 60e3);
-  if (wait > 0) return `<div class="est">🤖 Auto sold this token; it won't buy it again for ${wait} min</div>`;
-  if (!c) return `<div class="est">🤖 Auto: checking this token…</div>`;
+  if (wait > 0) return `<div class="est">Auto sold this token; it won't buy it again for ${wait} min</div>`;
+  if (!c) return `<div class="est">Auto: checking this token…</div>`;
   const miss = c.checks.find((x) => !x.pass);
-  return `<div class="est">🤖 Auto: ${c.passed}/${c.checks.length} checks passed · ${miss ? `won't buy yet: ${esc(miss.label)} (${esc(miss.detail)})` : "buying"}</div>`;
+  return `<div class="est">Auto: ${c.passed}/${c.checks.length} checks passed · ${miss ? `won't buy yet: ${esc(miss.label)} (${esc(miss.detail)})` : "buying"}</div>`;
 }
 function renderLoaded() {
   const m = selected, p = pairs[m], s = scoreOf(m), held = paper.pos[m];
@@ -313,7 +313,7 @@ function renderLoaded() {
   const est = solUsd ? amount * solUsd / +p.priceUsd : null;
   $("loaded").innerHTML = `<div class="head"><div><div class="row"><b>Loaded token</b><a class="sym" href="${esc(p.url)}" target="_blank" rel="noopener">$${esc(p.baseToken.symbol)} ↗</a>${scoreTag(s)}${statusTag(p)}</div>
       <div class="muted">${esc(p.baseToken.name)} · Live Mcap <b class="up">${bigf(p.marketCap ?? p.fdv)}</b> · Liquidity ${bigf(p.liquidity?.usd)}</div></div>
-      <div class="row"><button data-copy="${esc(m)}">Copy Mint</button><a class="btn" href="https://pump.fun/coin/${encodeURIComponent(m)}" target="_blank" rel="noopener">Open on Pump.fun ↗</a><a class="btn" href="#paper">🤖 Auto trade${auto.on ? ": ON" : ""}</a></div></div>
+      <div class="row"><button data-copy="${esc(m)}">Copy mint</button><a class="btn" href="https://pump.fun/coin/${encodeURIComponent(m)}" target="_blank" rel="noopener">Open on Pump.fun ↗</a><a class="btn" href="#paper">${icon("bot", 16)} Auto trade${auto.on ? ": on" : ""}</a></div></div>
     <div class="row" style="justify-content:space-between;margin-top:10px">
       <div class="amounts" role="group" aria-label="Paper buy size">${[0.25, 0.5, 1, 2].map((a) => `<button data-amt="${a}" aria-pressed="${a === amount}">${a} SOL</button>`).join("")}</div>
       <div class="row">${held ? `<button data-sell="${esc(m)}">Sell all (paper)</button>` : ""}<button class="primary" data-buy="${esc(m)}">Paper buy ${amount} SOL${solUsd ? ` (~${usd2.format(amount * solUsd)})` : ""}</button></div></div>
@@ -406,11 +406,11 @@ function renderDetail() {
   };
 }
 
-/* ---------- Paper Lab page ---------- */
+/* ---------- Paper lab page ---------- */
 function paperPage() {
-  view.innerHTML = `<div class="section-head"><h1>💼 Paper Lab</h1><button id="reset-paper">Reset to $10,000</button></div>
+  view.innerHTML = `<div class="section-head"><h1>Paper lab</h1><button id="reset-paper">Reset to $10,000</button></div>
     <section class="panel" id="pnl"></section>
-    <section class="panel"><div class="section-head" style="margin-top:0"><h2>🤖 Auto trade</h2><button id="auto-toggle"></button></div>
+    <section class="panel"><div class="section-head" style="margin-top:0"><h2>Auto trade</h2><button id="auto-toggle"></button></div>
       <form class="autof" id="autof">${AUTO_FIELDS.map(([k, label, min, max, step]) => `<label>${label}<input type="number" name="${k}" value="${auto[k]}" min="${min}" max="${max}" step="${step}" inputmode="decimal"></label>`).join("")}</form>
       <p class="muted">Buys only when <b>every</b> evidence check passes on live data, at most one buy per 10 s refresh, from your radar and the Pump.fun list. Each auto position sells by itself at your take profit or stop loss. Runs only while this app is open on your device. Paper money only.</p>
       <div id="auto-note"></div><h3>Evidence checks on candidates</h3><div id="scan"></div></section>
@@ -441,17 +441,17 @@ function renderScan() {
   if (!auto.on && !lastScan.length) { $("scan").innerHTML = `<p class="muted">Start auto trade to scan your radar and the Pump.fun list.</p>`; return; }
   $("scan").innerHTML = lastScan.slice(0, 8).map((c) => `<details class="card" style="margin:6px 0" ${keepOpen("scan" + c.m)}>
       <summary><span class="sym">$${esc(sym(c.m))}</span> <span class="tag ${c.ok ? "grad" : ""}">${c.passed}/${c.checks.length} checks</span> ${c.ok ? "· ready to buy" : `· waiting on: ${esc(c.checks.find((x) => !x.pass).label)}`}</summary>
-      <ul class="check">${c.checks.map((x) => `<li><span>${x.pass ? "✅" : "❌"} ${esc(x.label)}</span><b class="mono">${esc(x.detail)}</b></li>`).join("")}</ul></details>`).join("")
+      <ul class="check">${c.checks.map((x) => `<li><span><span class="${x.pass ? "up" : "down"}">${icon(x.pass ? "check" : "x", 14)}</span> ${esc(x.label)}</span><b class="mono">${esc(x.detail)}</b></li>`).join("")}</ul></details>`).join("")
     || `<p class="muted">No candidates loaded yet.</p>`;
 }
 function renderPositions() {
   const rows = Object.entries(paper.pos);
   $("positions").innerHTML = rows.length ? `<table><thead><tr><th>Token</th><th>Value</th><th>PnL</th><th></th></tr></thead><tbody>${rows.map(([m, p]) => {
     const v = p.qty * (priceOf(m) ?? p.cost / p.qty), pl = (v - p.cost) / p.cost * 100;
-    return `<tr><td><span class="sym">$${esc(p.sym)}</span><div class="muted">cost ${usd2.format(p.cost)}</div>${auto.on ? `<div class="muted mono">🤖 TP ${usd.format((p.auto?.entry ?? p.cost / p.qty) * (1 + auto.tp / 100))} · SL ${usd.format((p.auto?.entry ?? p.cost / p.qty) * (1 - auto.sl / 100))}</div>` : ""}</td><td class="num">${usd2.format(v)}</td>${pct(pl)}<td><button data-sell="${esc(m)}">Sell</button></td></tr>`;
+    return `<tr><td><span class="sym">$${esc(p.sym)}</span><div class="muted">cost ${usd2.format(p.cost)}</div>${auto.on ? `<div class="muted mono">TP ${usd.format((p.auto?.entry ?? p.cost / p.qty) * (1 + auto.tp / 100))} · SL ${usd.format((p.auto?.entry ?? p.cost / p.qty) * (1 - auto.sl / 100))}</div>` : ""}</td><td class="num">${usd2.format(v)}</td>${pct(pl)}<td><button data-sell="${esc(m)}">Sell</button></td></tr>`;
   }).join("")}</tbody></table>` : `<p class="muted">No open positions. Use Paper buy on the Radar.</p>`;
   $("history").innerHTML = paper.log.length ? `<table><thead><tr><th>Trade</th><th>Price</th><th>Amount</th><th class="hide-sm">PnL</th></tr></thead><tbody>${paper.log.slice(0, 50).map((l) =>
-    `<tr><td><b class="${l.side === "BUY" ? "up" : "down"}">${l.side}</b> <span class="sym">$${esc(l.sym)}</span><div class="muted">${new Date(l.t).toLocaleString()}</div>${l.reason ? `<div class="muted">${esc(l.reason)}</div>` : ""}${l.evidence ? `<details ${keepOpen("log" + l.t)}><summary>Evidence</summary><ul class="check">${l.evidence.map((e) => `<li>✅ ${esc(e)}</li>`).join("")}</ul></details>` : ""}</td><td class="num">${usd.format(l.price)}</td><td class="num">${usd2.format(l.usd)}</td><td class="num hide-sm ${cls(l.pnl)}">${l.pnl == null ? "" : usd2.format(l.pnl)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">No trades yet.</p>`;
+    `<tr><td><b class="${l.side === "BUY" ? "up" : "down"}">${l.side}</b> <span class="sym">$${esc(l.sym)}</span><div class="muted">${new Date(l.t).toLocaleString()}</div>${l.reason ? `<div class="muted">${esc(l.reason)}</div>` : ""}${l.evidence ? `<details ${keepOpen("log" + l.t)}><summary>Evidence</summary><ul class="check">${l.evidence.map((e) => `<li><span class="up">${icon("check", 14)}</span> ${esc(e)}</li>`).join("")}</ul></details>` : ""}</td><td class="num">${usd.format(l.price)}</td><td class="num">${usd2.format(l.usd)}</td><td class="num hide-sm ${cls(l.pnl)}">${l.pnl == null ? "" : usd2.format(l.pnl)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">No trades yet.</p>`;
 }
 
 /* ---------- Stocks & crypto tables ---------- */
@@ -555,7 +555,7 @@ function card(h, v = {}) {
     <div class="actions">
       ${v.embeddable ? `<button class="btn primary" data-play="${esc(h.id)}" data-v="${esc(h.video_id)}" data-t="${h.t ?? 0}">▶ Watch ${hasT ? "Highlight" : "Video"}</button>` : `<a class="btn primary" href="${at}" target="_blank" rel="noopener">▶ Watch ${hasT ? "Highlight" : "Video"}</a>`}
       <a class="btn" href="${esc(v.url || at)}" target="_blank" rel="noopener">Watch Original Video</a>
-      <button data-say="${esc(h.id)}" title="Reads the quote in your device's own voice">🔊 Listen</button>
+      <button data-say="${esc(h.id)}" title="Reads the quote in your device's own voice">${icon("volume", 16)} Listen</button>
     </div>
     <details><summary>Expand Summary</summary>
       <p class="label">Direct quote · ${esc(h.speaker)} ${hasT ? `at <a href="${at}" target="_blank" rel="noopener">${clock(h.t)}</a>` : `· from the <a href="${esc(v.transcript_url)}" target="_blank" rel="noopener">official transcript</a>`}</p>
@@ -577,11 +577,11 @@ function play(btn) {
 
 /* ---------- AI assistant: Claude, with the viewer's own API key ---------- */
 const AI_CHIPS = {
-  "🔍 Audit loaded coin": "Audit the loaded token: what do its liquidity, volume, age, buy/sell balance, authorities and 1–100 check say, and what are the main risks?",
-  "📊 Explain the score": "Explain the loaded token's 1–100 check part by part, and what it can't tell me.",
-  "🛰️ Compare my radar": "Compare the tokens on my radar using only the numbers given. Which look healthiest and which riskiest, and why?",
-  "💼 Review paper portfolio": "Review my paper portfolio: concentration, unrealized PnL and what I'm exposed to.",
-  "🎙️ Speech catalysts": "Summarize the speech highlights given and which assets they mention. If there are none, say so.",
+  "Audit loaded coin": "Audit the loaded token: what do its liquidity, volume, age, buy/sell balance, authorities and 1–100 check say, and what are the main risks?",
+  "Explain the score": "Explain the loaded token's 1–100 check part by part, and what it can't tell me.",
+  "Compare my radar": "Compare the tokens on my radar using only the numbers given. Which look healthiest and which riskiest, and why?",
+  "Review paper portfolio": "Review my paper portfolio: concentration, unrealized PnL and what I'm exposed to.",
+  "Speech catalysts": "Summarize the speech highlights given and which assets they mention. If there are none, say so.",
 };
 const SYSTEM = `You are the analysis assistant inside OmniPulse, a market dashboard. Use only the JSON data in the user's message; if something isn't in it, say it isn't available. Never invent prices, holders, quotes, news or events. The 1–100 check is a heuristic from liquidity, 24h volume, pair age, buy/sell balance and mint/freeze authorities. Be neutral and plain-spoken, under 200 words unless asked for more. This is not financial advice: don't tell the user to buy or sell; describe what the numbers show and the risks.`;
 function aiContext() {
@@ -594,12 +594,12 @@ function aiContext() {
 }
 function aiTab(box) {
   const key = store.get("op.key", "");
-  box.innerHTML = `<section class="panel"><div class="section-head" style="margin-top:0"><h2>🤖 AI Assistant</h2><span class="pill">Claude Opus 5.5</span></div>
+  box.innerHTML = `<section class="panel"><div class="section-head" style="margin-top:0"><h2>AI assistant</h2><span class="pill">Claude Opus 5.5</span></div>
     ${key ? `<div class="row"><span class="muted">Your Anthropic API key is saved on this device.</span><button id="forget">Remove key</button></div>`
       : `<form class="row" id="keyform"><input id="key" type="password" placeholder="Paste your Anthropic API key (sk-ant-…)" autocomplete="off" aria-label="Anthropic API key"><button class="primary">Save key</button></form>
          <p class="muted">Get one at console.anthropic.com. It stays on this device and is sent only to Anthropic.</p>`}
     <div class="chips">${Object.keys(AI_CHIPS).map((k) => `<button class="chip" data-ask="${esc(k)}">${k}</button>`).join("")}</div>
-    <form class="row" id="askform"><input id="ask" placeholder="Ask about the loaded coin, your radar or portfolio" aria-label="Question"><button class="primary" ${key ? "" : "disabled"}>⚡ Generate</button></form>
+    <form class="row" id="askform"><input id="ask" placeholder="Ask about the loaded coin, your radar or portfolio" aria-label="Question"><button class="primary" ${key ? "" : "disabled"}>Ask</button></form>
     <div class="console" id="out">&gt; Ready. Claude sees the live data on this screen: loaded token, radar, paper portfolio and speech highlights.</div>
     <p class="muted">AI answers can be wrong and aren't financial advice.</p></section>`;
   if ($("keyform")) $("keyform").onsubmit = (e) => { e.preventDefault(); const k = $("key").value.trim(); if (k) { store.set("op.key", k); aiTab(box); } };
@@ -653,7 +653,7 @@ function settings() {
         <div><button type="button" id="reset">Reset to defaults</button></div>
       </form>
       <p class="label" style="margin-top:16px">Preview (sample formatting, not market data)</p><h2>Heading</h2><p><span class="num">$1,234.56</span> <span class="num up">+1.23%</span> <span class="num down">−1.23%</span></p>
-      <p class="muted">Use ☀️ at the top to switch light and dark. Saved on this device.</p></section>`;
+      <p class="muted">Use the sun or moon button at the top to switch light and dark. Saved on this device.</p></section>`;
   const form = $("disp");
   form.onchange = () => {
     const next = Object.fromEntries([...form.elements].filter((e) => e.name).map((e) => [e.name, e.value]));
@@ -667,8 +667,10 @@ $("theme").onclick = () => {
   const light = document.documentElement.dataset.theme !== "light";
   light ? (document.documentElement.dataset.theme = "light") : delete document.documentElement.dataset.theme;
   try { localStorage.setItem("op.theme", light ? "light" : "dark"); } catch {}
+  $("theme").innerHTML = icon(light ? "moon" : "sun");
   renderLive(); // redraws the chart in the new colours
 };
+$("theme").innerHTML = icon(document.documentElement.dataset.theme === "light" ? "moon" : "sun");
 route();
 tick(true);
 setInterval(tick, 10000);

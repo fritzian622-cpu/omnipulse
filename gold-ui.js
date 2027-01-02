@@ -12,10 +12,10 @@ const BOT_URL = "https://raw.githubusercontent.com/fritzian622-cpu/omnipulse/bot
 let view = localStorage.getItem("op.gold.view") === "bot" ? "bot" : "phone", bot = null, botErr = "";
 let botLive = null; // the bot's account brought up to this second: replayed minutes since its last run + live price (display only)
 const shown = () => (view === "bot" ? botLive || bot?.acct || newGoldAccount() : acct); // the account on screen; trading always uses acct
-const phoneOnly = () => { if (view !== "bot") return false; toast("This is the 24/7 bot's account: it trades by itself. Switch to 📱 Phone demo to trade by hand."); return true; };
+const phoneOnly = () => { if (view !== "bot") return false; toast("This is the 24/7 bot's account: it trades by itself. Switch to Phone demo to trade by hand."); return true; };
 let acct = load(), bid = 0, ask = 0, prevBid = 0, lastQuote = 0, tf = localStorage.getItem("op.gold.tf") || "H1", histTab = "pos";
 function load() { try { const a = JSON.parse(localStorage.getItem(KEY)); if (a && a.pos) return a; } catch {} return newGoldAccount(100); }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(acct)); } catch { toast("⚠️ Could not save on this phone (storage full). Download your trades from History → CSV."); } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(acct)); } catch { toast("Could not save on this phone (storage full). Download your trades from History → CSV."); } }
 function log(msg) { acct.journal.unshift({ t: Date.now(), msg }); acct.journal.length = Math.min(acct.journal.length, 300); }
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = "none"), 3500); }
 async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }
@@ -27,11 +27,11 @@ function route() {
   for (const k in PAGES) $("v-" + k).classList.toggle("on", k === page);
   document.querySelectorAll("nav a").forEach((a) => (a.hash === "#" + page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("title").innerHTML = page === "history" ? "History<small>XAUUSD</small>" : PAGES[page];
-  $("hdx").innerHTML = (page === "chart" || page === "trade" ? `<button class="icon" id="war-btn" aria-pressed="${!!autoCfg.pause}" aria-label="War mode ${autoCfg.pause ? "on: tap to resume auto trade" : "off: tap to pause auto trade"}" style="${autoCfg.pause ? "background:#7a1d1d;border-radius:8px" : ""}">⚔️</button><button class="icon" id="auto-btn" aria-label="Auto trade">🤖</button>` : "") + (page === "trade" ? `<button class="icon" id="new-order" aria-label="New order">＋</button>` : "");
+  $("hdx").innerHTML = (page === "chart" || page === "trade" ? `<button class="icon" id="war-btn" aria-pressed="${!!autoCfg.pause}" aria-label="War mode ${autoCfg.pause ? "on: tap to resume auto trade" : "off: tap to pause auto trade"}" style="${autoCfg.pause ? "background:#7a1d1d;border-radius:8px" : ""}">${icon("shield", 20)}</button><button class="icon" id="auto-btn" aria-label="Auto trade">${icon("bot", 20)}</button>` : "") + (page === "trade" ? `<button class="icon" id="new-order" aria-label="New order">${icon("plus", 20)}</button>` : "");
   if (page === "trade") $("new-order").onclick = () => !phoneOnly() && orderSheet();
   $("seg").hidden = !["trade", "history", "journal"].includes(page);
   if ($("auto-btn")) $("auto-btn").onclick = autoSheet;
-  if ($("war-btn")) $("war-btn").onclick = () => { autoCfg.pause = !autoCfg.pause; saveAuto(); log(`⚔️ War mode ${autoCfg.pause ? "on: auto trade paused" : "off: auto trade resumed"}`); save(); if (autoCfg.on) runAuto(); toast(autoCfg.pause ? "⚔️ War mode ON: no new auto trades. Open trades keep their S/L and T/P." : "War mode OFF: auto trade resumed"); route(); render(); };
+  if ($("war-btn")) $("war-btn").onclick = () => { autoCfg.pause = !autoCfg.pause; saveAuto(); log(`War mode ${autoCfg.pause ? "on: auto trade paused" : "off: auto trade resumed"}`); save(); if (autoCfg.on) runAuto(); toast(autoCfg.pause ? "War mode on: no new auto trades. Open trades keep their S/L and T/P." : "War mode OFF: auto trade resumed"); route(); render(); };
   if (page === "chart") chartInit();
   render();
 }
@@ -53,7 +53,7 @@ function render() {
   for (const id of ["q-bid", "q-ask"]) { $(id).className = "px num flash " + dir; $(id).dataset.dir = dir; }
   $("q-time").textContent = lastQuote ? `${new Date(lastQuote).toLocaleTimeString()} · spread ${(ask - bid).toFixed(2)}` : "connecting…";
   const miss = lastSig?.checks.find((c) => !c.pass);
-  $("auto-chip").innerHTML = autoCfg.on && autoCfg.pause ? "⚔️ WAR MODE · auto trade paused" : autoCfg.on && !folded ? `🤖 AUTO ON · ${autoCfg.tf} · ${lastSig ? (miss ? `waiting: ${esc(miss.label)}` : "all checks passed") : "loading candles…"}` : "";
+  $("auto-chip").innerHTML = autoCfg.on && autoCfg.pause ? "War mode · auto trade paused" : autoCfg.on && !folded ? `Auto on · ${autoCfg.tf} · ${lastSig ? (miss ? `waiting: ${esc(miss.label)}` : "all checks passed") : "loading candles…"}` : "";
   if ($("auto-live")) $("auto-live").innerHTML = checksHtml();
   if ($("v-trade").classList.contains("on")) renderTrade(st);
   if ($("v-history").classList.contains("on")) renderHistory();
@@ -67,12 +67,12 @@ function renderTrade(st) {
   $("acct").innerHTML = line("Balance", money(st.balance)) + line("Equity", money(st.equity)) +
     (acct.pos.length ? line("Margin", money(st.margin)) + line("Free margin", money(st.free)) + line("Margin level (%)", st.level == null ? "—" : money(st.level)) + line("Profit", money(st.float), st.float >= 0 ? "pos" : "neg") : line("Free margin", money(st.free)));
   const pos = acct.pos.map((p) => { const pl = goldProfit(p, bid, ask);
-    return `<div class="row" data-pos="${p.id}" role="button" tabindex="0"><span class="t">${p.auto ? "🤖 " : ""}XAUUSD, <em class="${p.side === "buy" ? "up" : "down"}">${p.side} ${p.lots.toFixed(2)}</em></span><span class="r num ${pl >= 0 ? "pos" : "neg"}">${money(pl)}</span>
+    return `<div class="row" data-pos="${p.id}" role="button" tabindex="0"><span class="t">${p.auto ? icon("bot", 14) + " " : ""}XAUUSD, <em class="${p.side === "buy" ? "up" : "down"}">${p.side} ${p.lots.toFixed(2)}</em></span><span class="r num ${pl >= 0 ? "pos" : "neg"}">${money(pl)}</span>
       <span class="m num">${px(p.open)} → ${px(p.side === "buy" ? bid : ask)}${p.sl ? ` · S/L ${px(p.sl)}` : ""}${p.tp ? ` · T/P ${px(p.tp)}` : ""} · #${p.id}</span></div>`; }).join("");
   const ord = acct.orders.map((o) => `<div class="row" data-ord="${o.id}" role="button" tabindex="0"><span class="t">XAUUSD, <em class="${o.type.startsWith("buy") ? "up" : "down"}">${PENDING[o.type].toLowerCase()} ${o.lots.toFixed(2)}</em></span><span class="r num">${px(o.price)}</span>
       <span class="m num">placed ${when(o.t)}${o.sl ? ` · S/L ${px(o.sl)}` : ""}${o.tp ? ` · T/P ${px(o.tp)}` : ""} · #${o.id}</span></div>`).join("");
   $("positions").innerHTML = (pos ? `<div class="sub">Positions</div>${pos}` : "") + (ord ? `<div class="sub">Orders</div>${ord}` : "") +
-    (!pos && !ord ? `<div class="empty"><span aria-hidden="true">📭</span>No open positions. Tap ＋ or use SELL / BUY on the chart.</div>` : "");
+    (!pos && !ord ? `<div class="empty"><span>${icon("inbox", 48)}</span>No open positions. Tap + or use Sell / Buy on the chart</div>` : "");
   document.querySelectorAll("[data-pos]").forEach((r) => (r.onclick = () => !phoneOnly() && posSheet(+r.dataset.pos)));
   document.querySelectorAll("[data-ord]").forEach((r) => (r.onclick = () => !phoneOnly() && ordSheet(+r.dataset.ord)));
 }
@@ -85,10 +85,10 @@ function renderHistory() {
     const sum = acct.hist.reduce((s, h) => s + h.profit, 0), n = acct.hist.length, won = acct.hist.filter((h) => h.profit > 0).length, lost = acct.hist.filter((h) => h.profit < 0).length;
     total = `<div class="totals">Profit: <b class="num ${sum >= 0 ? "pos" : "neg"}">${money(sum)}</b> · Deposit: <b class="num">${money(acct.start)}</b> · Balance: <b class="num">${money(acct.balance)}</b><br>
       Trades: <b class="num">${n}</b> · Won <b class="num pos">${won}</b> · Lost <b class="num neg">${lost}</b> · Even <b class="num">${n - won - lost}</b>${n ? ` · Win rate <b class="num">${Math.round((won / n) * 100)}%</b>` : ""}
-      ${n ? `<br><button type="button" id="h-csv" class="chip">⬇ Download all ${n} trades (CSV)</button>${n > 300 ? ` Showing the latest 300.` : ""}` : ""}</div>`;
+      ${n ? `<br><button type="button" id="h-csv" class="chip">${icon("download", 16)} Download all ${n} trades (CSV)</button>${n > 300 ? ` Showing the latest 300.` : ""}` : ""}</div>`;
     rows = acct.hist.slice(0, 300).map((h) => `<div class="row"><span class="t">XAUUSD, <em class="${h.side === "buy" ? "up" : "down"}">${h.side} ${h.lots.toFixed(2)}</em></span><span class="r num ${h.profit >= 0 ? "pos" : "neg"}">${money(h.profit)}</span>
-      <span class="m num">${h.auto ? "🤖 auto · " : ""}${px(h.open)} → ${px(h.close)} · ${esc(h.reason)}<br>${when(h.t)} → ${when(h.closed)} · #${h.id}</span>
-      ${h.evidence ? `<details class="m"><summary>Why it entered</summary><ul class="ev">${h.evidence.map((e) => `<li>✅ ${esc(e)}</li>`).join("")}</ul></details>` : ""}</div>`).join("");
+      <span class="m num">${h.auto ? "auto · " : ""}${px(h.open)} → ${px(h.close)} · ${esc(h.reason)}<br>${when(h.t)} → ${when(h.closed)} · #${h.id}</span>
+      ${h.evidence ? `<details class="m"><summary>Why it entered</summary><ul class="ev">${h.evidence.map((e) => `<li><span class="up">${icon("check", 14)}</span> ${esc(e)}</li>`).join("")}</ul></details>` : ""}</div>`).join("");
   } else if (histTab === "ord") {
     rows = acct.ordHist.map((o) => `<div class="row"><span class="t">XAUUSD, <em class="${o.type.startsWith("buy") ? "up" : "down"}">${PENDING[o.type].toLowerCase()} ${o.lots.toFixed(2)}</em></span><span class="r">${esc(o.state)}</span>
       <span class="m num">at ${px(o.price)}${o.fill ? ` · filled ${px(o.fill)}` : ""} · ${when(o.done)} · #${o.id}</span></div>`).join("");
@@ -98,7 +98,7 @@ function renderHistory() {
     rows = deals.map((d) => `<div class="row"><span class="t">XAUUSD, <em class="${d.side === "buy" ? "up" : "down"}">${d.side} ${d.dir}</em></span><span class="r num ${d.profit == null ? "" : d.profit >= 0 ? "pos" : "neg"}">${d.profit == null ? "" : money(d.profit)}</span>
       <span class="m num">${d.lots.toFixed(2)} at ${px(d.price)} · ${when(d.t)} · position #${d.id}</span></div>`).join("");
   }
-  $("hist").innerHTML = total + (rows || `<div class="empty"><span aria-hidden="true">📥</span>Empty history</div>`);
+  $("hist").innerHTML = total + (rows || `<div class="empty"><span>${icon("inbox", 48)}</span>Empty history</div>`);
   if ($("h-csv")) $("h-csv").onclick = () => downloadCsv(acct);
 }
 function downloadCsv(A) { // every closed trade, oldest first
@@ -115,7 +115,7 @@ document.querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => { histTa
 function renderJournal() {
   const acct = shown();
   $("journal").innerHTML = acct.journal.length ? acct.journal.map((j) => `<div class="row" style="cursor:default"><span class="t" style="font-weight:500">${esc(j.msg)}</span><span class="m num">${when(j.t)}</span></div>`).join("")
-    : `<div class="empty"><span aria-hidden="true">📝</span>Every order, fill, take profit and stop loss is logged here.</div>`;
+    : `<div class="empty"><span>${icon("journal", 48)}</span>Every order, fill, take profit and stop loss is logged here</div>`;
 }
 
 /* ---------- sheets (order, modify, menu) ---------- */
@@ -174,7 +174,7 @@ function ordSheet(id) {
 
 $("menu").onclick = () => openSheet(`<h2>Menu</h2><div class="menu">
     <a href="index.html">← Back to OmniPulse radar</a>
-    <a href="https://github.com/fritzian622-cpu/omnipulse/edit/main/bot/gold-bot-config.json" target="_blank" rel="noopener">⚔️ 24/7 bot war mode: ${bot?.cfg?.pause ? "ON (set \"pause\" to false to resume)" : "OFF (set \"pause\" to true to pause)"}</a>
+    <a href="https://github.com/fritzian622-cpu/omnipulse/edit/main/bot/gold-bot-config.json" target="_blank" rel="noopener">24/7 bot war mode: ${bot?.cfg?.pause ? "ON (set \"pause\" to false to resume)" : "OFF (set \"pause\" to true to pause)"}</a>
     <button type="button" id="m-reset">Reset demo account…</button></div>
     <p class="info">Practice money only: nothing here touches a real broker or real money. Leverage 1:${acct.lev}, stop-out at ${GOLD.stopOut}% margin level.</p>
     <button class="wide" style="background:#2a2f36;color:var(--text)">Close</button>`, () => {
@@ -282,25 +282,25 @@ function runAuto() {
   if (autoTf !== autoCfg.tf || Date.now() - autoAt > 30e3) { autoCandles(); if (autoTf !== autoCfg.tf) return; }
   lastSig = goldAgent(acct, autoBars, autoCfg, bid, ask, lastQuote, Date.now(), bot?.news || null); // calendar comes via the 24/7 bot (no CORS on the feed)
   if (!lastSig.ev.length) return;
-  lastSig.ev.forEach((e) => log("🤖 Auto " + e)); save(); toast("🤖 " + lastSig.ev.at(-1)); chartLines();
+  lastSig.ev.forEach((e) => log("Auto: " + e)); save(); toast(lastSig.ev.at(-1)); chartLines();
 }
 const checksHtml = () => !autoCfg.on ? `<p class="info">Turn it on to see the live checks.</p>` : !lastSig ? `<p class="info">Loading ${autoCfg.tf} candles…</p>` :
-  `<ul class="ev">${lastSig.checks.map((c) => `<li>${c.pass ? "✅" : "❌"} ${esc(c.label)} <span class="num">· ${esc(c.detail)}</span></li>`).join("")}</ul>
-   ${lastSig.ok ? "" : `<p class="info">No order until every line is ✅. ${lastSig.sl ? `If it planned now: ${lastSig.side} limit ${lastSig.lots.toFixed(2)} lots at ${px(lastSig.entry)}, S/L ${px(lastSig.sl)}, T/P ${px(lastSig.tp)}.` : ""}</p>`}`;
+  `<ul class="ev">${lastSig.checks.map((c) => `<li><span class="${c.pass ? "up" : "down"}">${icon(c.pass ? "check" : "x", 14)}</span> ${esc(c.label)} <span class="num">· ${esc(c.detail)}</span></li>`).join("")}</ul>
+   ${lastSig.ok ? "" : `<p class="info">No order until every check passes. ${lastSig.sl ? `If it planned now: ${lastSig.side} limit ${lastSig.lots.toFixed(2)} lots at ${px(lastSig.entry)}, S/L ${px(lastSig.sl)}, T/P ${px(lastSig.tp)}.` : ""}</p>`}`;
 const AUTO_FIELDS = [["risk", "Risk per trade (% of equity)", 0.1, 10, 0.1], ["slAtr", "Stop loss (× ATR)", 0.5, 10, 0.1], ["tpAtr", "Take profit (× ATR)", 0.5, 20, 0.1],
   ["maxSpread", "Max spread ($)", 0.01, 5, 0.01], ["dailyLoss", "Daily loss limit (% of deposit)", 0.5, 50, 0.5], ["maxPos", "Max open auto trades", 1, 5, 1]];
 function autoSheet() {
-  openSheet(`<h2>🤖 Auto trade <small>XAUUSD · practice money</small></h2>
+  openSheet(`<h2>Auto trade <small>XAUUSD · practice money</small></h2>
     <button type="button" class="wide" id="a-tog" style="background:${autoCfg.on ? "var(--sell)" : "var(--accent)"};color:${autoCfg.on ? "#fff" : "#001b18"}">${autoCfg.on ? "⏸ Stop auto trade" : "▶ Start auto trade"}</button>
-    <button type="button" class="wide" id="a-war" style="background:${autoCfg.pause ? "#7a1d1d" : "#2a2f36"};color:#fff">${autoCfg.pause ? "⚔️ War mode ON: tap to resume" : "⚔️ War mode: pause auto trade"}</button>
+    <button type="button" class="wide" id="a-war" style="background:${autoCfg.pause ? "#7a1d1d" : "#2a2f36"};color:#fff">${autoCfg.pause ? "War mode on: tap to resume" : "War mode: pause auto trade"}</button>
     <p class="info">War mode stops new orders and cancels waiting ones (open trades keep their stop loss and take profit). Use it when big surprise news hits, like a war post, that isn't on the calendar. This switch is for this phone. The 24/7 bot's war mode is <b>${bot?.cfg?.pause ? "ON" : "OFF"}</b>: change <code>"pause"</code> to ${bot?.cfg?.pause ? "false" : "true"} in <a href="https://github.com/fritzian622-cpu/omnipulse/edit/main/bot/gold-bot-config.json" target="_blank" rel="noopener">the bot settings on GitHub</a> and tap Commit.</p>
     <label>Timeframe<select id="a-tf">${AUTO_TFS.map((t) => `<option ${t === autoCfg.tf ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <div class="two">${AUTO_FIELDS.map(([k, l, mn, mx, st]) => `<label>${l}<input id="a-${k}" class="num" type="number" inputmode="decimal" min="${mn}" max="${mx}" step="${st}" value="${autoCfg[k]}"></label>`).join("")}</div>
-    <p class="info">Trend-following agent: only in a clean trend (20, 50 and 200 EMA lined up) it places a limit order on the pullback zone, so it fills at that exact price or not at all, and cancels it if the trend flips or breaks, the move happens without it, or ${autoCfg.expiry} candles pass. Every trade has a stop loss (1.5× ATR) and take profit (3× ATR), sized so the stop loses your risk %. At 1× risk in profit the stop moves to the entry, so the trade can no longer lose; at 2× it locks in profit. It also skips (and cancels its order) when price crosses the 50-EMA against the trend, a sign the trend is breaking. Tested on 300 days of real gold: H4 made about +10% (20 wins, 28 losses, 15 break-even, worst dip 4.3%); M15 and H1 lost money. It also pauses around big US news (CPI, jobs, Fed, GDP…): no new orders from 1 hour before to 30 minutes after, and waiting orders are cancelled, because gold can jump straight through a stop. Losing streaks still happen. No strategy wins every trade. This one runs only while this page is open; for trading with your phone off, see the 🤖 24/7 bot account on the Trade screen.</p>
+    <p class="info">Trend-following agent: only in a clean trend (20, 50 and 200 EMA lined up) it places a limit order on the pullback zone, so it fills at that exact price or not at all, and cancels it if the trend flips or breaks, the move happens without it, or ${autoCfg.expiry} candles pass. Every trade has a stop loss (1.5× ATR) and take profit (3× ATR), sized so the stop loses your risk %. At 1× risk in profit the stop moves to the entry, so the trade can no longer lose; at 2× it locks in profit. It also skips (and cancels its order) when price crosses the 50-EMA against the trend, a sign the trend is breaking. Tested on 300 days of real gold: H4 made about +10% (20 wins, 28 losses, 15 break-even, worst dip 4.3%); M15 and H1 lost money. It also pauses around big US news (CPI, jobs, Fed, GDP…): no new orders from 1 hour before to 30 minutes after, and waiting orders are cancelled, because gold can jump straight through a stop. Losing streaks still happen. No strategy wins every trade. This one runs only while this page is open; for trading with your phone off, see the 24/7 bot account on the Trade screen.</p>
     <div id="auto-live">${checksHtml()}</div>
     <button class="wide" style="background:#2a2f36;color:var(--text)">Close</button>`, () => {
-    $("a-tog").onclick = () => { autoCfg.on = !autoCfg.on; saveAuto(); log(`🤖 Auto trade ${autoCfg.on ? "started" : "stopped"} (${autoCfg.tf}, risk ${autoCfg.risk}%)`); save(); if (autoCfg.on) runAuto(); autoSheet(); render(); };
-    $("a-war").onclick = () => { autoCfg.pause = !autoCfg.pause; saveAuto(); log(`⚔️ War mode ${autoCfg.pause ? "on: auto trade paused" : "off: auto trade resumed"}`); save(); if (autoCfg.on) runAuto(); autoSheet(); render(); };
+    $("a-tog").onclick = () => { autoCfg.on = !autoCfg.on; saveAuto(); log(`Auto trade ${autoCfg.on ? "started" : "stopped"} (${autoCfg.tf}, risk ${autoCfg.risk}%)`); save(); if (autoCfg.on) runAuto(); autoSheet(); render(); };
+    $("a-war").onclick = () => { autoCfg.pause = !autoCfg.pause; saveAuto(); log(`War mode ${autoCfg.pause ? "on: auto trade paused" : "off: auto trade resumed"}`); save(); if (autoCfg.on) runAuto(); autoSheet(); render(); };
     $("a-tf").onchange = () => { autoCfg.tf = $("a-tf").value; lastSig = null; saveAuto(); if (autoCfg.on) runAuto(); render(); };
     for (const [k, , mn, mx] of AUTO_FIELDS) $("a-" + k).onchange = () => { const v = parseFloat($("a-" + k).value); autoCfg[k] = isNaN(v) ? GOLD_AUTO[k] : Math.min(mx, Math.max(mn, v)); $("a-" + k).value = autoCfg[k]; saveAuto(); };
   });
@@ -345,20 +345,20 @@ async function fetchBot() {
   render(); if (view === "bot") chartLines();
 }
 function botLine() {
-  if (!bot) return botErr ? `🤖 The 24/7 bot hasn't reported yet (${esc(botErr)}). It runs on GitHub about every 5 minutes.` : "Loading the 24/7 bot…";
+  if (!bot) return botErr ? `The 24/7 bot hasn't reported yet (${esc(botErr)}). It runs on GitHub about every 5 minutes.` : "Loading the 24/7 bot…";
   const ago = Math.round((Date.now() - bot.lastRun) / 60e3), miss = bot.signal?.checks.find((c) => !c.pass);
-  if (bot.cfg?.pause) return `⚔️ 24/7 bot in WAR MODE: no new orders (open trades keep their S/L and T/P) · last run ${ago <= 0 ? "just now" : ago + " min ago"} · to resume, set "pause": false in bot/gold-bot-config.json on GitHub`;
-  return `🤖 Runs on GitHub about every 5 min, even with your phone off · last run ${ago <= 0 ? "just now" : ago + " min ago"}${ago > 30 ? " (GitHub can delay runs)" : ""} · ${bot.signal?.ok ? "entered on last run" : miss ? "waiting: " + esc(miss.label) : ""}`;
+  if (bot.cfg?.pause) return `24/7 bot in war mode: no new orders (open trades keep their S/L and T/P) · last run ${ago <= 0 ? "just now" : ago + " min ago"} · to resume, set "pause": false in bot/gold-bot-config.json on GitHub`;
+  return `Runs on GitHub about every 5 min, even with your phone off · last run ${ago <= 0 ? "just now" : ago + " min ago"}${ago > 30 ? " (GitHub can delay runs)" : ""} · ${bot.signal?.ok ? "entered on last run" : miss ? "waiting: " + esc(miss.label) : ""}`;
 }
 // open positions with live profit, shown over the chart so you don't need the Trade tab
 let folded = localStorage.getItem("op.gold.fold") !== "0"; // chart overlay folded to one small pill
 function renderChartPos(A) {
   if (!$("v-chart").classList.contains("on")) return;
   const total = A.pos.reduce((s, p) => s + goldProfit(p, bid, ask), 0), sign = total >= 0 ? "+" : "";
-  const fold = `<button type="button" id="c-fold" aria-expanded="${!folded}" aria-label="${folded ? "Show" : "Hide"} trades on the chart">${folded ? `▸ ${view === "bot" ? "🤖 " : ""}${A.pos.length} open${A.pos.length ? ` <b class="num ${total >= 0 ? "pos" : "neg"}">${sign}${money(total)}</b>` : ""}` : "▾ hide"}</button>`;
+  const fold = `<button type="button" id="c-fold" aria-expanded="${!folded}" aria-label="${folded ? "Show" : "Hide"} trades on the chart">${folded ? `▸ ${view === "bot" ? "bot · " : ""}${A.pos.length} open${A.pos.length ? ` <b class="num ${total >= 0 ? "pos" : "neg"}">${sign}${money(total)}</b>` : ""}` : "▾ hide"}</button>`;
   $("c-pos").innerHTML = folded ? fold : fold + (A.pos.length ? `${A.pos.map((p) => { const pl = goldProfit(p, bid, ask);
-      return `<button type="button" data-cpos="${p.id}">${p.auto ? "🤖 " : ""}<em class="${p.side === "buy" ? "up" : "down"}">${p.side} ${p.lots.toFixed(2)}</em> <span class="num">${px(p.open)} → ${px(p.side === "buy" ? bid : ask)}</span> <b class="num ${pl >= 0 ? "pos" : "neg"}">${pl >= 0 ? "+" : ""}${money(pl)}</b></button>`; }).join("")}
-      ${A.pos.length > 1 ? `<div class="num">Total <b class="${total >= 0 ? "pos" : "neg"}">${total >= 0 ? "+" : ""}${money(total)}</b></div>` : ""}${view === "bot" ? `<div>🤖 24/7 bot account</div>` : ""}` : view === "bot" ? `<div>🤖 24/7 bot: no open trades</div>` : "");
+      return `<button type="button" data-cpos="${p.id}">${p.auto ? icon("bot", 14) + " " : ""}<em class="${p.side === "buy" ? "up" : "down"}">${p.side} ${p.lots.toFixed(2)}</em> <span class="num">${px(p.open)} → ${px(p.side === "buy" ? bid : ask)}</span> <b class="num ${pl >= 0 ? "pos" : "neg"}">${pl >= 0 ? "+" : ""}${money(pl)}</b></button>`; }).join("")}
+      ${A.pos.length > 1 ? `<div class="num">Total <b class="${total >= 0 ? "pos" : "neg"}">${total >= 0 ? "+" : ""}${money(total)}</b></div>` : ""}${view === "bot" ? `<div>24/7 bot account</div>` : ""}` : view === "bot" ? `<div>24/7 bot: no open trades</div>` : "");
   document.querySelectorAll("[data-cpos]").forEach((b) => (b.onclick = () => !phoneOnly() && posSheet(+b.dataset.cpos)));
   $("c-fold").onclick = () => { folded = !folded; localStorage.setItem("op.gold.fold", folded ? "1" : "0"); render(); };
 }

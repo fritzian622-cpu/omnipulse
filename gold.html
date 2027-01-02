@@ -28,7 +28,8 @@
   main > section.on { display: block; }
   nav { position: fixed; inset: auto 0 0 0; height: 64px; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--bg); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
   nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--text); text-decoration: none; font-size: 12px; font-weight: 500; }
-  nav a span { font-size: 20px; line-height: 1; }
+  nav a span { display: flex; height: 24px; align-items: center; }
+  .ic { vertical-align: -3px; flex: none; } .icon { color: var(--text); display: inline-flex; align-items: center; justify-content: center; }
   nav a[aria-current="page"] { color: var(--accent); }
   nav a b { background: #2a2f36; border-radius: 10px; padding: 1px 8px; font-weight: 500; color: var(--dim); }
   nav a[aria-current="page"] b { color: var(--accent); }
@@ -63,16 +64,16 @@
   .acct div { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; font-weight: 600; }
   .acct div i { flex: 1; border-bottom: 2px dotted #3a3f46; transform: translateY(-4px); }
   .acct div span:last-child { font-size: 17px; }
-  .sub { color: var(--dim); font-size: 13px; padding: 12px 16px 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .sub { color: var(--dim); font-size: 13px; padding: 12px 16px 4px; }
   .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
   .row .t { font-weight: 600; } .row .t em { font-style: normal; font-weight: 500; }
   .row .r { text-align: right; font-size: 17px; }
   .row .m { color: var(--dim); font-size: 13px; grid-column: 1 / -1; }
   .empty { text-align: center; color: var(--dim); padding: 80px 16px; }
-  .empty span { display: block; font-size: 64px; opacity: .35; }
+  .empty span { display: flex; justify-content: center; margin-bottom: 12px; opacity: .45; }
   /* history */
   .tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); }
-  .tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 14px 0; color: var(--dim); font-weight: 500; letter-spacing: .03em; }
+  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 14px 0; color: var(--dim); font-weight: 500; }
   .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
   .totals { padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--dim); }
   .totals b { color: var(--text); }
@@ -106,9 +107,9 @@
 </style>
 </head>
 <body>
-<header><button class="icon" id="menu" aria-label="Menu">☰</button><h1 id="title">Quotes</h1><span id="hdx"></span></header>
+<header><button class="icon" id="menu" aria-label="Menu"><span data-ic="menu" data-size="22"></span></button><h1 id="title">Quotes</h1><span id="hdx"></span></header>
 <main>
-  <div class="seg" id="seg" role="group" aria-label="Account" hidden><button type="button" data-view="phone">📱 Phone demo</button><button type="button" data-view="bot">🤖 24/7 bot</button></div>
+  <div class="seg" id="seg" role="group" aria-label="Account" hidden><button type="button" data-view="phone"><span data-ic="phone" data-size="16"></span> Phone demo</button><button type="button" data-view="bot"><span data-ic="bot" data-size="16"></span> 24/7 bot</button></div>
   <p class="botinfo" id="botinfo" hidden></p>
   <section id="v-quotes">
     <div class="qh"><span>Symbol</span><span>Bid</span><span>Ask</span></div>
@@ -130,22 +131,23 @@
     <div id="positions"></div>
   </section>
   <section id="v-history">
-    <div class="tabs" role="tablist"><button role="tab" data-h="pos" aria-selected="true">POSITIONS</button><button role="tab" data-h="ord" aria-selected="false">ORDERS</button><button role="tab" data-h="deal" aria-selected="false">DEALS</button></div>
+    <div class="tabs" role="tablist"><button role="tab" data-h="pos" aria-selected="true">Positions</button><button role="tab" data-h="ord" aria-selected="false">Orders</button><button role="tab" data-h="deal" aria-selected="false">Deals</button></div>
     <div id="hist"></div>
   </section>
   <section id="v-journal"><div id="journal"></div></section>
 </main>
 <nav aria-label="Main">
-  <a href="#quotes"><span aria-hidden="true">⇅</span>Quotes</a>
-  <a href="#chart"><span aria-hidden="true">📊</span>Chart</a>
-  <a href="#trade"><span aria-hidden="true">📈</span><b class="num" id="n-eq">—</b></a>
-  <a href="#history"><span aria-hidden="true">🕘</span>History</a>
-  <a href="#journal"><span aria-hidden="true">📝</span>Journal</a>
+  <a href="#quotes"><span data-ic="quotes" data-size="22"></span>Quotes</a>
+  <a href="#chart"><span data-ic="candles" data-size="22"></span>Chart</a>
+  <a href="#trade"><span data-ic="trend" data-size="22"></span><b class="num" id="n-eq">—</b></a>
+  <a href="#history"><span data-ic="history" data-size="22"></span>History</a>
+  <a href="#journal"><span data-ic="journal" data-size="22"></span>Journal</a>
 </nav>
 <dialog id="sheet"><form method="dialog" class="sheet" id="sheet-body"></form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
-<script src="gold.js?v=14"></script>
-<script src="gold-ui.js?v=14"></script>
+<script src="gold.js?v=15"></script>
+<script src="icons.js?v=15"></script>
+<script src="gold-ui.js?v=15"></script>
 </body>
 </html>
